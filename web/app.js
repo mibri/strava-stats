@@ -327,8 +327,10 @@ function rethemeAll() {
   rerenderPanel(cur);
   if (!$("#modal").classList.contains("hidden")) route();
   if (window.Basemap) Basemap.refreshTheme();
-  // Let Plotly finish its synchronous draw before the new frame is captured.
-  return new Promise((ok) => requestAnimationFrame(() => ok()));
+  // Plotly draws synchronously; give it a tick before the new frame is captured. (Not
+  // requestAnimationFrame: rendering is paused inside a view-transition update, so a rAF
+  // would stall the transition until the browser's timeout.)
+  return new Promise((ok) => setTimeout(ok, 20));
 }
 function setTheme(next, ev, fromOS) {
   const root = document.documentElement;

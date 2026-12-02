@@ -1007,3 +1007,18 @@ a.chip:hover, button.chip:hover { border-color: var(--muted); transform: transla
 .pal-foot { display: flex; gap: 16px; padding: 9px 16px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
 .pal-foot kbd { font-size: 10.5px; padding: 0 4px; min-width: 18px; margin-right: 3px; }
 .coach-tag { color: var(--accent-ink); }
+
+/* Phones: brand and actions share the top row; tabs get their own row underneath. */
+@media (max-width: 640px) {
+  header .nav-wrap { display: contents; }
+  header .brand { flex: 1; }
+  header { gap: 8px 6px; }
+  header nav#tabs { order: 3; flex: 1 1 100%; }
+  header .hdr-btn[href="import.html"] { font-size: 0; width: 34px; padding: 0; }
+  header .hdr-btn[href="import.html"]::before { content: "↻"; font-size: 15px; }
+  .bh-top { flex-wrap: wrap; }
+  .bh-id { flex: 1 1 100%; }
+  .bh-count { flex: 1; }
+  .spark { display: none; }
+  .home-title { font-size: 26px; }
+}
