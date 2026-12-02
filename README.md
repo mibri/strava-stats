@@ -5,10 +5,11 @@ Three parts:
 
 1. **Pipeline** (`pipeline/`) — cleans the raw export, keeps runs only, derives
    metrics, and writes tidy JSON the dashboard and coach read.
-2. **Dashboard** (`web/`) — a local web app: overview, progression charts, records
-   (trophy case, streaks, pace curve), year-over-year and year-in-review, a run
-   explorer with run-vs-run comparison, and route maps. See
-   [`docs/FEATURES.md`](docs/FEATURES.md) for a tour of every view.
+2. **Dashboard** (`web/`) — a local web app: a Home view of this week, a Training tab
+   that plans a block to race day and tracks it (targets, paces, readiness), trends with
+   plain-English takeaways, records, year-over-year, a run explorer with run-vs-run
+   comparison, route maps, and ⌘K search. See [`docs/FEATURES.md`](docs/FEATURES.md) for
+   a tour of every view.
 3. **Coach** (`coach/` + `/coach`) — an LLM running coach that reads your full
    history. Runs through Claude Code on your subscription (no API key needed).
 
@@ -45,6 +46,8 @@ In Claude Code, run:
 The coach reads:
 - `coach/goal.md` — your goal & constraints (**edit this by hand** when they change)
 - `coach/coach_context.md` — auto-generated training brief (rebuilt by the pipeline)
+- `coach/plan.json` — the training plan it writes when you ask (gitignored); the
+  dashboard's Training and Home tabs show it against what you actually ran
 - `coach/conversations/` — a log it appends to, so it remembers past advice
 - the full `data/clean/` dataset for deeper questions
 
@@ -61,6 +64,7 @@ data/
     summary.json              aggregates: weekly/monthly, fitness curve, PRs
 coach/
   goal.md                   hand-edited goal & profile
+  plan.json                 training plan written by /coach (gitignored; see plan.example.json)
   coach_context.md          generated training brief
   conversations/            coach memory log
 ```
@@ -106,7 +110,7 @@ CARTO's gray basemaps need a free API key since Aug 2026 (keyless tiles are stam
 ## Tests
 
 ```bash
-node --test          # web/analytics.js unit tests (Node 18+, no npm install)
+node --test          # web/analytics.js + web/training.js unit tests (Node 18+, no npm install)
 ```
 
 They also run in CI on every push (`.github/workflows/test.yml`).

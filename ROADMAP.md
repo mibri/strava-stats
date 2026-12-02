@@ -6,6 +6,12 @@ product. Design docs for the harder items live in [`docs/design/`](docs/design/)
 
 ## Where we are
 
+- 2026-12-02: Training tab (block plan to race day, readiness, VDOT paces, coach-plan
+  overlay), Home tab, Trends takeaways, ⌘K search, keyless vector maps, a design refresh
+  with live theme switching. The upcoming-goal half of the Goal tab design is covered by
+  the Training tab; the debrief and multi-goal settings are not. Details in
+  [`docs/FEATURES.md`](docs/FEATURES.md).
+
 - 2026-09-29: added Records and Years tabs, run-vs-run comparison, run-detail upgrades,
   URL routing and keyboard shortcuts, and the first unit tests. Summary and ideas are in
   [`docs/FEATURES.md`](docs/FEATURES.md).
@@ -46,8 +52,9 @@ Sizes are rough: S = an afternoon, M = a few days, L = a week or two, XL = more.
 
 ### Phase 0 — Housekeeping (all S, do first)
 
-- [ ] Replace the hardcoded marathon goal in `web/app.js` with a goal read from data
-      (bridging step for the Goal tab; see `docs/design/goal-tab.md`).
+- [x] Replace the hardcoded marathon goal in `web/app.js` with a goal read from data
+      (bridging step for the Goal tab; see `docs/design/goal-tab.md`). Done 2026-12-02:
+      the Race times goal line comes from the training block.
 - [ ] Rewrite `coach/goal.md` for the 5k target; regenerate `coach_context.md`.
 - [ ] Fix the stale header in `web/build/pipeline.js` and the "stub" note in `README.md`.
 - [ ] Surface track-parse failures: `worker.js` collects `failures` but `buildAll` drops

@@ -17,14 +17,26 @@ Personal running analytics + LLM coach over a Strava export. Single user, runs l
     API rows lack weather + GAP columns (export-only fields) — the pipeline tolerates both.
 - `web/` — static dashboard (vanilla JS + Plotly + Leaflet). `python web/serve.py`
   serves repo root so the page can fetch `../data/clean/*`. No build step.
-  - Classic scripts sharing one global scope, loaded in order: `analytics.js` (pure
-    math, `window.Analytics` / `module.exports`, unit-tested with `node --test`) →
-    `insights.js` (Records + Years tabs) → `compare.js` (run-vs-run) → `app.js` (boot,
-    routing, everything else). The first three only reference app.js helpers at call time.
-  - Hash routing: `#<tab>`, `#run/<id>`, `#compare/<a>/<b>`, `#pick/<id>`. Call
-    `openRun(id)` / `openCompare(a, b)` to navigate; `route()` does the rendering.
+  - Classic scripts sharing one global scope, loaded in order: `basemap.js` (all map
+    tiles: keyless OpenFreeMap vector via MapLibre + raster fallbacks; `addBasemap(map)`)
+    → `build/store.js` → `analytics.js` (pure math, `window.Analytics` /
+    `module.exports`, unit-tested with `node --test`) → `insights.js` (Records + Years) →
+    `compare.js` (run-vs-run) → `training.js` (pure block math: plan, VDOT paces,
+    projection; tested) → `block.js` (Training tab, This week card, block dialog, coach
+    plan overlay) → `home.js` (Home tab, Career card) → `takeaways.js` (Trends takeaways)
+    → `palette.js` (⌘K) → `app.js` (boot, routing, theme, everything else). Earlier
+    files only reference later helpers at call time.
+  - Tabs: home · training · trends · records · years · runs · map. Hash routing:
+    `#<tab>` (aliases `#overview`, `#progression`), `#run/<id>`, `#compare/<a>/<b>`,
+    `#pick/<id>`. Call `openRun(id)` / `openCompare(a, b)` to navigate; `route()` renders.
+  - Theme switches live (`setTheme`): chart colors are `let`s re-read by `readTheme()`;
+    the visible tab re-renders and others are marked stale. Read theme colors at render
+    time, never cache them in a `const`.
+  - The training block is per-browser (`localStorage.block`); `coach/plan.json`
+    (gitignored, schema in `coach/plan.example.json`) overlays race + weekly targets.
   - Feature tour + changelog: `docs/FEATURES.md`.
 - `coach/` — `goal.md` (hand-edited), `coach_context.md` (generated),
+  `plan.json` (written by `/coach`, read by the dashboard; gitignored),
   `conversations/` (coach memory). The `/coach` command is in `.claude/commands/`.
 
 ## Conventions
