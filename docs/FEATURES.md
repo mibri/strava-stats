@@ -3,49 +3,44 @@
 What each part of the dashboard shows and where the numbers come from. The
 [changelog](#changelog) at the bottom lists what changed and when.
 
-The dashboard has seven tabs. Press <kbd>1</kbd>–<kbd>7</kbd> to switch between them,
-<kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd> (or <kbd>/</kbd>) to search, or <kbd>?</kbd> to see every shortcut.
+The dashboard has four tabs, each answering one question. Press <kbd>1</kbd>–<kbd>4</kbd>
+to switch, <kbd>m</kbd> for the map, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd> (or <kbd>/</kbd>) to search, or
+<kbd>?</kbd> for every shortcut. The look and the chart rules are written down in
+[`docs/DESIGN.md`](DESIGN.md).
 
-| Tab | What it's for |
-|---|---|
-| **Home** | Today at a glance: your last run, the block countdown, data freshness, this week day by day, recent runs, form & load, weekly mileage, the training calendar, photos |
-| **Training** | Your training block toward a goal race: countdown and phases, readiness, this week vs. plan, weekly mileage vs. plan, training paces, long runs, the plan week by week, key sessions, easy-day discipline |
-| **Trends** | Trends over a chosen timeframe in five sections (volume & load, efficiency, speed, form & conditions, habits), each chart with a plain-English takeaway |
-| **Records** | Career totals, trophy case, streaks, pace curve, PR timeline, superlatives, distance mix, pace against distance |
-| **Years** | Year-over-year running totals, a year-in-review for any year, and a month-by-year heatmap |
-| **Runs** | A sortable, filterable table of every run, with totals and a compare mode |
-| **Map** | Every GPS route, region picker, photo pins, repeated segments, and the draw-a-segment tool |
+| Tab | The question | What's on it |
+|---|---|---|
+| **Today** | Where am I in my block, what's this week, how am I doing? | The race masthead and countdown, the season profile, goal / predicted / fitness / load, this week day by day, recent runs, training paces, the plan week by week, key sessions, easy-day discipline |
+| **Fitness** | Am I getting fitter, faster, more efficient? | Five sections (volume & load, efficiency, speed, form & conditions, habits) over a chosen timeframe, each chart with a takeaway; race predictions and the pace curve |
+| **Records** | What are my bests, streaks and years? | Career figures, bests at every distance, streaks, PR timeline, superlatives, distance and pace distributions, year over year, year in review, month by month |
+| **Runs** | Find a run. | Three lenses: **List** (sortable, filterable, with route glyphs and compare), **Calendar** (every day you ran) and **Map** (every route and the map tools) |
 
 ---
 
-## Home
+## Today
 
-- **Header.** The day, your last run (and how long ago), a chip for your training block
-  (days to go, week, phase; it opens the Training tab, or offers to set one up) and a sync
-  chip: green when your data is current, amber or red when it stops days before today,
-  with the sync command in its tooltip.
-- **This week.** Monday to Sunday with each run in its day (click to open), today ringed,
-  planned sessions from a coach plan in the days ahead, and a ring filling toward the
-  week's target (or your 4-week average when there's no block).
-- **Recent runs.** Your last seven with type, pace, heart rate and a relative-effort bar.
-- **Form & load.** Form (TSB) and load (ACWR) in plain words, the numbers behind them and a
-  12-week fitness/fatigue sparkline.
-- **Weekly mileage.** 3M / 6M / 1Y / All, a 4-week average, and your block's weekly targets
-  as dashes.
-- **At a glance.** This week, this month and this year so far, each compared with the
-  same stretch of the previous period. For example, "this month" on the 12th is compared
-  with the 1st–12th of last month. If your data stops more than 45 days before today (an
-  old export, or the sample), everything is measured up to your last run instead, and the
-  card says "as of your last run".
-- **Training calendar.** One grid per year, GitHub style. The **Miles / Time / Climb /
-  Effort** buttons change what the shading measures. Colors are scaled to your 98th
-  percentile day, so one very long day doesn't make every other day look pale. Click a
-  day to open its run.
+Today is one page built around your training block. Without a block it shows this week,
+recent runs, weekly mileage and an invitation to plan one.
 
-## Training
+- **Masthead.** The race name set large, the distance, date and goal pace, a condensed
+  countdown, the week and phase, and a sync dot: green when your data is current, amber or
+  red when it stops days before today (the tooltip has the sync command).
+- **The season.** The whole block drawn like a race-course elevation profile: the plan as a
+  gray silhouette, what you've run filled in orange up to today with a "You" marker, the
+  phases as an effort-ramp band along the baseline, the race marked at the finish. One line
+  above it says how last week went against the plan and when the peak and taper come.
+- **Figures.** Goal; predicted time with its 8-week trend; fitness with its 4-week change
+  and form; load. (Without a block: this week, the last 30 days, fitness, load.)
+- **This week.** A Monday–Sunday strip of ruled columns: each run with its route glyph,
+  distance and type (click to open), planned sessions from a coach plan in the days ahead
+  (struck through if a day passed without a run), today marked in orange, and a meter
+  toward the week's target.
+- **Recent runs.** Your last six, each with its route glyph.
 
-A training block is a goal race plus the weeks leading to it. Set one up from the Training
-tab (or the Home chip, or the palette): race name, distance (5K, 10K, 10 mile, half,
+### The training block
+
+A training block is a goal race plus the weeks leading to it. Set one up from Today (Edit, or
+the palette): race name, distance (5K, 10K, 10 mile, half,
 marathon), date and an optional goal time. The block start, starting and peak weekly
 mileage and an easy-HR ceiling default from your data and can be changed. The block is
 saved in this browser. With the sample (`?sample=1`) a demo block is made up so every card
@@ -55,17 +50,14 @@ has something to show.
   a week, with a cutback (80%) every fourth week, two weeks at peak, then a taper (one
   week for 5K to half, two for the marathon) and race week. Phases are Base, Build, Peak,
   Taper and Race. Long runs scale with the week up to a cap for the distance.
-- **Hero.** Countdown, goal pace, and a phase timeline whose fill sweeps to today.
 - **Readiness.** Goal; predicted time today (from the pipeline's fitness model for
   standard distances, otherwise VDOT from your best recent effort within 4× the distance)
   with its 8-week trend and the gap to goal; fitness with its 4-week change and form;
   load (ACWR) with the week-over-week ramp.
-- **Weekly mileage vs. plan.** Plan as outlines, actual as filled bars colored on target /
-  close / under, phase bands, a today line, and six weeks of lead-in.
 - **Training paces.** Jack Daniels' VDOT paces (easy range, marathon, threshold, interval,
   repetition) for your current fitness and for the fitness your goal implies, plus race
   equivalents from 5K to marathon.
-- **Long runs**, **the plan week by week** (with progress bars and on-target marks),
+- **The plan week by week** (with progress bars and on-target marks),
   **key sessions** (workouts, long runs and races in the block) and **easy days easy**: the
   share of easy runs whose average HR stayed under your ceiling, with a scatter.
 
@@ -78,7 +70,7 @@ line per planned day. Notes show under This week and in the plan table; planned 
 in their calendar cells, struck through if the day passed without a run. `/coach` knows
 the format and writes it when you ask for a plan.
 
-## Trends
+## Fitness
 
 - **Sections.** Volume & load, Efficiency, Speed, Form & conditions, Habits. The timeframe
   and a section nav stay pinned under the header; the nav highlights where you are.
@@ -87,12 +79,17 @@ the format and writes it when you ask for a plan.
   translated into easy pace at your typical easy heart rate, then vs. now. The heat
   takeaway fits easy pace against temperature to give a cost per 10°F. Race times say
   whether the prediction is on track for your block's goal.
-- **Race times** draws your block's goal as the dashed line when the distance matches
-  (it used to be a hard-coded 3:45 marathon).
+- **Race times** draws your best (ink), today's prediction (orange) and your block's goal
+  (dashed) when the distance matches.
+- **Pace by run type** is small multiples: one panel per type on a shared pace axis.
+- **Pace curve** (moved from Records): the fastest pace you've held at every distance,
+  last 90 days in orange over all-time in ink.
 
 ## Records
 
-The **Career** card (lifetime totals and fun conversions) opens the tab.
+Three sections with a pinned nav: **Bests** (career figures and one sentence of
+perspective, the fastest time at every distance as a table, streaks), **Moments** (PR
+timeline, superlatives, how far and how fast you run) and **Years** (below).
 
 Everything on this tab is calculated in the browser from `summary.points` and the runs
 table. None of it needs a pipeline change.
@@ -119,7 +116,7 @@ table. None of it needs a pipeline change.
 - **Distance mix.** A histogram of run distances, stacked by run type.
 - **Pace vs. distance.** Every run by how far and how fast, colored and shaped by type.
 
-## Years
+### Years
 
 - **Year over year.** A running total for each calendar year on one shared Jan–Dec axis,
   so you can see whether you're ahead of last year. Switch between miles, hours, climb
@@ -138,6 +135,13 @@ table. None of it needs a pipeline change.
 
 ## Runs
 
+Three lenses on the same runs, each with its own URL: **List** (`#runs`), **Calendar**
+(`#runs/calendar`) and **Map** (`#runs/map`, or press <kbd>m</kbd>).
+
+### List
+
+- Every row starts with the run's **route glyph**, its route drawn small with a dot in the
+  run-type color where it started. Hover a row and the glyph traces itself.
 - Filter by text (name, notes, or date such as `2025-06`), run type and year. Click a
   column header to sort. An arrow shows the sort column and direction.
 - A **Total** row gives the distance, moving time, average pace and time-weighted
@@ -146,6 +150,23 @@ table. None of it needs a pipeline change.
 - **⇄ Compare** turns on selection checkboxes. Pick two runs and a bar appears at the
   bottom with a "Compare →" button.
 
+### Calendar
+
+- **Training calendar.** One grid per year, GitHub style. The **Miles / Time / Climb /
+  Effort** buttons change what the shading measures. Colors are scaled to your 98th
+  percentile day, so one very long day doesn't make every other day look pale. Click a
+  day to open its run.
+
+### Map
+
+Everything from the old Map tab, full-width: every GPS route, the region picker, photo pins,
+repeated segments, and the draw-a-segment tool.
+
+- **Map style:** Clean (OpenFreeMap vector tiles, no API key), Streets (OpenStreetMap) or
+  Satellite (Esri imagery). The choice applies to every map and is remembered. If vector
+  tiles can't load (no WebGL, blocked) the map falls back to Esri gray canvas tiles, then
+  OpenStreetMap. Code: `web/basemap.js`.
+
 ## Run detail
 
 Opens from any chart dot, table row, calendar day, trophy, photo or search result, as a
@@ -153,6 +174,8 @@ sheet that slides in from the right.
 
 - **The bar on top** stays put while you scroll: **‹ ›** (or <kbd>←</kbd> <kbd>→</kbd>) steps
   through your runs in date order, "48 of 50" says where you are, then Compare and close.
+- **Cover photo.** A run with photos opens on the first one, the name and date set over it,
+  the rest in a filmstrip below. (Photos live with their run; there's no random strip.)
 - **Header and stats.** Name, type, weekday, date and start time, the description as prose;
   four primary numbers (distance, moving time, pace, avg HR) and a secondary line (GAP,
   cadence, climb, max HR, effort, temperature, elapsed time when it differs).
@@ -202,21 +225,16 @@ name, notes, date (`2026-11`), month (`nov`), weekday (`sat`), type (`long`) or 
 (`10 mi`, `13.1`, `21k`, within 8%), combined freely (`long nov`). It also jumps to tabs
 and runs actions: theme, training block, compare, map style, import, shortcuts.
 
-## Map
-
-- **Map style:** Clean (OpenFreeMap vector tiles, no API key), Streets (OpenStreetMap) or
-  Satellite (Esri imagery). The choice applies to every map and is remembered. If vector
-  tiles can't load (no WebGL, blocked) the map falls back to Esri gray canvas tiles, then
-  OpenStreetMap. Code: `web/basemap.js`.
-
 ## Look and feel
 
 - Light and dark themes; the first visit follows your OS setting. The toggle switches in
   place (no reload), revealing the new theme as a circle from the button where the browser
   supports view transitions.
-- Motion is there to orient, and it all turns off under "reduce motion": tabs slide an ink
-  pill, cards rise in on each tab, counts tick up, progress rings and timelines fill, the
-  run sheet slides.
+- Ink on warm paper, sections divided by hairline rules, Archivo throughout with big
+  numbers set condensed, one signal color (orange = you). See [`docs/DESIGN.md`](DESIGN.md).
+- Motion orients and never loops, and it all turns off under "reduce motion": the tab
+  underline slides, sections rise in, counts tick up, the season and meters fill, glyphs
+  trace on hover, the run sheet slides.
 
 ## Links and shortcuts
 
@@ -225,7 +243,8 @@ expect:
 
 | URL | View |
 |---|---|
-| `#home`, `#training`, `#trends`, `#records`, … | a tab (`#overview` and `#progression` still work) |
+| `#today`, `#fitness`, `#records`, `#runs` | a tab (old links like `#home`, `#training`, `#trends`, `#years`, `#map` still land in the right place) |
+| `#runs/calendar`, `#runs/map` | a Runs view |
 | `#run/<id>` | a run |
 | `#compare/<idA>/<idB>` | a comparison |
 | `#pick/<id>` | the compare picker for a run |
@@ -234,7 +253,8 @@ Back closes an open run or comparison. The ✕ button and <kbd>Esc</kbd> do the 
 
 | Key | Action |
 |---|---|
-| <kbd>1</kbd>–<kbd>7</kbd> | switch tab |
+| <kbd>1</kbd>–<kbd>4</kbd> | switch tab |
+| <kbd>m</kbd> | map |
 | <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd>, <kbd>/</kbd> | search runs, tabs and actions |
 | <kbd>t</kbd> | light / dark |
 | <kbd>←</kbd> <kbd>→</kbd> | previous / next run (in a run) |
@@ -248,14 +268,15 @@ Back closes an open run or comparison. The ✕ button and <kbd>Esc</kbd> do the 
 |---|---|
 | `web/basemap.js` | Basemaps for every map: keyless vector tiles with raster fallbacks, the style picker, theme swaps. |
 | `web/training.js` | Pure training-block math: weekly plan, phases, VDOT and training paces, race projection, plain-English load/form reads. Unit tested. |
-| `web/block.js` | The Training tab, the shared This week card, the block settings dialog and the coach-plan overlay. |
-| `web/home.js` | The Home tab and the Records tab's Career card. |
-| `web/takeaways.js` | The Trends tab's per-chart takeaways and section nav. |
+| `web/block.js` | Training-block data and the sections built from it (paces, plan table, key sessions, easy discipline), the block dialog, the coach-plan overlay. |
+| `web/today.js` | The Today tab: masthead, season profile, figures, this week, recent runs. |
+| `web/glyphs.js` | Route glyphs: each run's route drawn small, wherever runs are listed. |
+| `web/takeaways.js` | Per-chart takeaways and the pinned section navs. |
 | `web/palette.js` | The command palette. |
 | `web/analytics.js` | Pure calculations: streaks, best-effort tables, pace curve, PR timeline, superlatives, year-over-year series, year summaries, punch card, HR-zone time, run alignment (`resample`, `alignRuns`), route similarity. No DOM, so it's unit tested in Node. |
-| `web/insights.js` | Renders the Records and Years tabs and the Overview "at a glance" card. |
+| `web/insights.js` | Renders the Records tab (career, bests, streaks, moments, years). |
 | `web/compare.js` | The compare picker and compare view. |
-| `web/app.js` | Boot, tabs and hash routing, live theme switching, keyboard shortcuts, the calendar, Trends charts, the Runs table, run detail and the map. |
+| `web/app.js` | Boot, tabs and hash routing, live theme switching, the shared chart look (`baseLayout`, `segBar`, mark helpers), the Fitness charts, the calendar, the runs table, run detail and the map. |
 | `tests/web/*.test.js` | Unit tests for `analytics.js` and `training.js`. Run with `node --test` (Node 18 or later, no dependencies). |
 
 **Data contract addition:** each row in `summary.points` now carries `be`, that run's
@@ -268,6 +289,19 @@ in every distance.
 ---
 
 ## Changelog
+
+### 2026-12-03: A design language, four tabs
+
+- **Design language** written down in `docs/DESIGN.md` and applied everywhere: ink on warm
+  paper, rules instead of boxes, Archivo with condensed figures, orange only for "you",
+  an effort ramp for anything ordered by intensity, five validated run-type colors, no
+  emoji.
+- **Four tabs instead of seven:** Today (Home + Training, with the season profile),
+  Fitness (Trends + pace curve), Records (Records + Years), Runs (list, calendar, map).
+- **Every chart on one system:** no dual axes, no donuts, emphasis instead of rainbows,
+  small multiples for pace by type, ink trends, 24px bar cap, direct labels.
+- **Route glyphs** wherever runs are listed; **photos** as a cover on the run sheet instead
+  of a random strip.
 
 ### 2026-12-02: Training block, Home, Trends takeaways, a crisper look
 

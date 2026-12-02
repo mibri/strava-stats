@@ -6,6 +6,11 @@ product. Design docs for the harder items live in [`docs/design/`](docs/design/)
 
 ## Where we are
 
+- 2026-12-03: a written design language (`docs/DESIGN.md`) applied to every view and chart;
+  seven tabs consolidated to four (Today, Fitness, Records, Runs); route glyphs; photos
+  moved into the run sheet. The mobile-layout design doc is partly superseded: the four-tab
+  header and stacked sections now work at phone width.
+
 - 2026-12-02: Training tab (block plan to race day, readiness, VDOT paces, coach-plan
   overlay), Home tab, Trends takeaways, ⌘K search, keyless vector maps, a design refresh
   with live theme switching. The upcoming-goal half of the Goal tab design is covered by

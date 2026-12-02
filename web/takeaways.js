@@ -151,12 +151,14 @@ function tkRaces() {
 }
 
 /* Sticky section nav: smooth-scroll on click; highlight the section in view. */
-let secNavReady = false;
+const secNavReady = new Set();
 function setupSectionNav() {
-  if (secNavReady) return;
-  secNavReady = true;
-  const nav = $("#sec-nav");
-  if (!nav) return;
+  document.querySelectorAll(".panel .sec-nav").forEach((nav) => wireSectionNav(nav));
+}
+function wireSectionNav(nav) {
+  if (secNavReady.has(nav)) return;
+  secNavReady.add(nav);
+  const panel = nav.closest(".panel");
   const setHdr = () => {
     const h = document.querySelector("header"), b = document.querySelector(".sample-banner");
     document.documentElement.style.setProperty("--hdr", `${(h ? h.offsetHeight : 56) + (b ? b.offsetHeight : 0)}px`);
@@ -177,5 +179,5 @@ function setupSectionNav() {
     vis.forEach((r, id) => { if (r > br) { br = r; best = id; } });
     if (best) nav.querySelectorAll("a").forEach((a) => a.classList.toggle("active", a.dataset.sec === best));
   }, { rootMargin: "-120px 0px -45% 0px", threshold: [0, 0.1, 0.3, 0.6] });
-  document.querySelectorAll(".t-sec").forEach((s) => io.observe(s));
+  panel.querySelectorAll(".t-sec").forEach((s) => io.observe(s));
 }

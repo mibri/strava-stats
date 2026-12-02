@@ -4,7 +4,10 @@
  * Also the "compare with…" picker, which ranks candidates by route overlap.
  * Loaded before app.js; uses its helpers (plot, loadStream, state…) at call time. */
 
-const CMP_A = "#fc5200", CMP_B = "#9b6bff";
+// A (the older run) in ink, B (the newer, "you now") in the signal orange; set per render
+// so they follow the theme.
+let CMP_A = "#ecebe6", CMP_B = "#fc5200";
+const cmpColors = () => { CMP_A = INK(); CMP_B = ACC(); };
 let cmpMap = null, cmpMode = "distance";
 
 const runById = (id) => state.runs.find((r) => r.id === id);
@@ -17,6 +20,7 @@ const shortDate = (r) => fmtDate(r.date);
 
 /* ---------- picker ---------- */
 function renderComparePicker(anchorId) {
+  cmpColors();
   const a = runById(anchorId);
   if (!a) return;
   const ca = routeCoords(anchorId);
@@ -67,6 +71,7 @@ function renderComparePicker(anchorId) {
 
 /* ---------- compare view ---------- */
 async function renderCompare(idA, idB) {
+  cmpColors();
   const a = runById(idA), b = runById(idB);
   if (!a || !b) return;
   // Oldest first reads naturally ("then" vs "now").
@@ -104,7 +109,7 @@ async function renderCompare(idA, idB) {
       ${[ra, rb].map((r, i) => `<a class="cmp-head" data-id="${r.id}" style="--c:${i ? CMP_B : CMP_A}">
         <span class="cmp-tag">${i ? "B" : "A"}</span><span><b>${escapeHtml(r.name)}</b><br><span class="muted">${r.date} · <span class="pill ${r.type}">${r.type}</span></span></span></a>`).join("")}
     </div>
-    ${sim != null ? `<p class="sub">${sim >= 0.85 ? "🔁 Same route" : sim >= 0.5 ? "↔ Partly the same route" : "🗺️ Different routes"} · ${Math.round(sim * 100)}% overlap
+    ${sim != null ? `<p class="sub">${sim >= 0.85 ? "Same route" : sim >= 0.5 ? "Partly the same route" : "Different routes"} · ${Math.round(sim * 100)}% overlap
       <button class="link-btn" id="cmp-swap" title="Pick a different run to compare with">change B</button></p>` : ""}
     <div class="table-wrap"><table class="cmp-table">
       <thead><tr><th></th><th style="color:${CMP_A}">A</th><th style="color:${CMP_B}">B</th><th>B − A</th></tr></thead>
@@ -147,7 +152,7 @@ async function renderCompare(idA, idB) {
     [[sa, CMP_A, "a"], [sb, CMP_B, "b"]].forEach(([s, c, k]) => {
       if (s.latlng && s.latlng.length) {
         lines.push(L.polyline(s.latlng, { color: c, weight: k === "a" ? 6 : 3.5, opacity: k === "a" ? 0.55 : 0.95 }).addTo(cmpMap));
-        markers[k] = L.circleMarker(s.latlng[0], { radius: 7, color: "#0b0d11", weight: 2, fillColor: c, fillOpacity: 1 });
+        markers[k] = L.circleMarker(s.latlng[0], { radius: 7, color: PAPER(), weight: 2, fillColor: c, fillOpacity: 1 });
       }
     });
     if (lines.length) cmpMap.fitBounds(L.featureGroup(lines).getBounds(), { padding: [20, 20] });
@@ -208,7 +213,8 @@ async function renderCompare(idA, idB) {
         hovertemplate: k === "pace" ? "B %{customdata}<extra></extra>" : `B %{y:.0f}<extra></extra>`, customdata: sB && sB.map(fmtPace) },
     ];
     if (al.a.pace_s && al.b.pace_s) {
-      plot("cmp-pace", pair("pace", al.a.pace_s, al.b.pace_s), { ...common,
+      // GPS pace is jittery; a short rolling mean shows the shape without the static.
+      plot("cmp-pace", pair("pace", rolling(al.a.pace_s, 5), rolling(al.b.pace_s, 5)), { ...common,
         yaxis: { ...paceAxis([...al.a.pace_s, ...al.b.pace_s]) } });
     }
     if (al.a.hr && al.b.hr && al.a.hr.some((v) => v != null) && al.b.hr.some((v) => v != null)) {
@@ -240,7 +246,7 @@ async function renderCompare(idA, idB) {
       const x = spA[i], y = spB[i];
       const d = x && y && x.pace_s && y.pace_s ? y.pace_s - x.pace_s : null;
       rows += `<tr class="${x && y ? "" : "muted"}"><td>${i + 1}</td>
-        <td class="num" style="color:${CMP_A}">${x ? fmtPace(x.pace_s) : "—"}</td><td class="num" style="color:${CMP_B}">${y ? fmtPace(y.pace_s) : "—"}</td>
+        <td class="num">${x ? fmtPace(x.pace_s) : "—"}</td><td class="num">${y ? fmtPace(y.pace_s) : "—"}</td>
         <td class="num">${d == null ? "" : `<span class="delta ${Math.abs(d) < 0.5 ? "flat" : d < 0 ? "up" : "down"}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.round(Math.abs(d))}s</span>`}</td>
         <td class="num">${x && x.hr ? Math.round(x.hr) : "—"}</td><td class="num">${y && y.hr ? Math.round(y.hr) : "—"}</td></tr>`;
     }

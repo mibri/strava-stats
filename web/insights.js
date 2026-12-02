@@ -1,15 +1,14 @@
-/* Records + Years tabs, and the Overview "at a glance" strip. Rendering only: the
+/* Records tab: bests, moments and years. Rendering only: the
  * numbers come from web/analytics.js (window.Analytics). Loaded before app.js and
  * called from its boot(), so it can use app.js's shared helpers (plot, fmtPace, state…)
  * at call time. */
 
-const YEAR_COLORS = ["#fc5200", "#4f93ff", "#45c08a", "#9b6bff"];   // newest → older
+// Emphasis: this year in the signal color, last year in ink 2, older years fade to ink 3.
+const yearColors = () => [css("--accent", "#fc5200"), css("--muted", "#8b919c"), css("--faint", "#6f6c65"), css("--faint", "#6f6c65")];
 const isLight = () => document.documentElement.getAttribute("data-theme") === "light";
 // Sequential single-hue ramp for heatmaps: faint → Strava orange (brighter = more in dark
 // mode, darker = more in light mode, matching the training calendar).
-const seqScale = () => (isLight()
-  ? [[0, "#fff4ec"], [0.4, "#ffc9a8"], [0.75, "#ff9a5c"], [1, "#f0631b"]]
-  : [[0, "#1f242d"], [0.4, "#5a2a10"], [0.75, "#96400f"], [1, "#c24e0f"]]);   // keeps cell labels legible
+const seqScale = () => [[0, css("--bg-elev2", "#1e1e1b")], [0.4, css("--e1")], [0.75, css("--e2")], [1, css("--e3")]];   // effort ramp; labels stay legible
 const narrow = () => window.innerWidth < 640;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DOW_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -36,43 +35,6 @@ function anchorDate() {
   return Analytics.dayNum(t) - Analytics.dayNum(last) > 45 ? last : t;
 }
 
-/* =================== Home: at a glance =================== */
-function renderGlance() {
-  const el = $("#glance");
-  if (!el) return;
-  const A = Analytics, runs = state.runs;
-  const anchor = anchorDate(), an = A.dayNum(anchor);
-  const dow = A.dowOf(anchor);
-  // Current period so far vs. the same stretch of the previous period.
-  const periods = [
-    { lbl: "This week", from: an - dow, prevFrom: an - dow - 7, prevTo: an - 7 },
-    { lbl: "This month", from: A.dayNum(anchor.slice(0, 8) + "01") },
-    { lbl: "This year", from: A.dayNum(anchor.slice(0, 5) + "01-01") },
-  ];
-  // previous month / year windows: same day-of-period a period earlier
-  const prevMonth = (() => { const y = +anchor.slice(0, 4), m = +anchor.slice(5, 7); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; })();
-  periods[1].prevFrom = A.dayNum(prevMonth + "-01");
-  periods[1].prevTo = Math.min(periods[1].prevFrom + (an - periods[1].from), periods[1].from - 1);
-  periods[2].prevFrom = A.dayNum(`${+anchor.slice(0, 4) - 1}-01-01`);
-  periods[2].prevTo = A.dayNum(`${+anchor.slice(0, 4) - 1}${anchor.slice(4, 10)}`.replace("-02-29", "-02-28"));
-
-  const agg = (lo, hi) => {
-    let mi = 0, n = 0, s = 0;
-    for (const r of runs) { const d = A.dayNum(r.date.slice(0, 10)); if (d >= lo && d <= hi) { mi += r.distance_mi || 0; n++; s += r.moving_s || 0; } }
-    return { mi, n, s };
-  };
-  const stale = anchor !== todayStr();
-  el.innerHTML = `<div class="glance-head"><h2>At a glance</h2><span class="muted">${stale ? `as of your last run · ${fmtDate(anchor)}` : fmtDate(anchor)}</span></div>
-    <div class="glance-grid">${periods.map((p) => {
-      const cur = agg(p.from, an), prev = agg(p.prevFrom, p.prevTo);
-      return `<div class="glance">
-        <div class="glance-lbl">${p.lbl}</div>
-        <div class="glance-val">${num(cur.mi, 1)}<span class="unit">mi</span></div>
-        <div class="glance-sub">${cur.n} run${cur.n === 1 ? "" : "s"} · ${fmtHM(cur.s)} ${fmtDelta(cur.mi - prev.mi, 1, " mi")}<span class="muted"> vs. last ${p.lbl.split(" ")[1]}</span></div>
-      </div>`;
-    }).join("")}</div>`;
-}
-
 /* =================== Records tab =================== */
 let recordsBuilt = false;
 function renderRecords() {
@@ -84,31 +46,47 @@ function renderRecords() {
   renderCareer();
   renderTrophies(recs);
   renderStreaks();
-  setupPaceCurve(recs);
   renderPrTimeline(recs);
   renderSuperlatives();
   renderDistanceMix();
   renderPaceDistance();
+  renderYears();
+  setupSectionNav();
 }
 
+/* Career: lifetime figures (counted up the first time) and one sentence of perspective. */
+function renderCareer() {
+  const t = state.summary.totals;
+  const stats = [
+    { target: t.miles, d: 0, unit: "mi", lbl: "Total distance" },
+    { target: t.runs, d: 0, unit: "", lbl: "Runs" },
+    { target: t.hours, d: 0, unit: "h", lbl: "Time on feet" },
+    { target: t.elev_ft, d: 0, unit: "ft", lbl: "Climbed" },
+  ];
+  $("#hero").innerHTML = stats.map((x) => `<div class="stat"><div class="val"></div><div class="lbl">${x.lbl}</div></div>`).join("");
+  $("#hero").querySelectorAll(".stat .val").forEach((el, i) => countUp(el, stats[i].target, stats[i].d, stats[i].unit));
+  $("#funfacts").innerHTML = `<p class="career-line">That's <b>${num(t.miles / 26.219, 1)} marathons</b>, <b>${t.earth_pct}%</b> of the way around the Earth, and <b>${t.elev_everest}×</b> the height of Everest.</p>`;
+  $("#career-span").textContent = `Since ${fmtDate(t.first)}.`;
+}
+
+/* Bests as a split sheet: one row per distance, the all-time time set large, this year's
+   best beside it (or "this year" when the record itself is from this year). */
 function renderTrophies(recs) {
   const A = Analytics;
   const all = A.paceCurve(recs);
   const yr = anchorDate().slice(0, 4);
   const thisYear = Object.fromEntries(A.paceCurve(recs, `${yr}-01-01`).map((p) => [p.label, p]));
   if (!all.length) { $("#trophies").innerHTML = `<p class="muted">No best efforts yet — they come from GPS tracks.</p>`; return; }
-  $("#trophies").innerHTML = all.map((p) => {
-    const ty = thisYear[p.label];
-    const sameAsAll = ty && ty.id === p.id;
-    return `<button class="trophy" data-id="${p.id}" title="Open the run">
-      <span class="trophy-dist">${p.label}</span>
-      <span class="trophy-time">${fmtDur(p.s)}</span>
-      <span class="trophy-pace">${fmtPace(p.pace_s)}/mi</span>
-      <span class="trophy-date">${fmtDate(p.date)}</span>
-      <span class="trophy-yr">${ty ? (sameAsAll ? `★ set in ${yr}` : `${yr} best ${fmtDur(ty.s)}`) : `no ${yr} effort`}</span>
-    </button>`;
-  }).join("");
-  $("#trophies").querySelectorAll(".trophy").forEach((b) => (b.onclick = () => openRun(b.dataset.id)));
+  $("#trophies").innerHTML = `<div class="table-wrap"><table class="bests">
+    <thead><tr><th>Distance</th><th class="num">Best</th><th class="num">Pace</th><th>Set</th><th class="num">${yr}</th></tr></thead>
+    <tbody>${all.map((p) => {
+      const ty = thisYear[p.label], same = ty && ty.id === p.id;
+      return `<tr data-id="${p.id}" title="Open the run">
+        <td class="b-dist">${p.label}</td><td class="num b-time">${fmtDur(p.s)}</td><td class="num">${fmtPace(p.pace_s)}<span class="muted">/mi</span></td>
+        <td class="muted">${fmtDate(p.date)}</td>
+        <td class="num">${ty ? (same ? `<span class="tone accent">set this year</span>` : fmtDur(ty.s)) : `<span class="muted">—</span>`}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+  $("#trophies").querySelectorAll("tr[data-id]").forEach((tr) => (tr.onclick = () => openRun(tr.dataset.id)));
 }
 
 function renderStreaks() {
@@ -137,13 +115,13 @@ function setupPaceCurve(recs) {
   const years = [...new Set(recs.map((r) => r.date.slice(0, 4)))].sort().reverse();
   const back = (days) => Analytics.isoDay(Analytics.dayNum(anchor) - days);
   const opts = [
-    { key: "all", label: "All-time", from: null, to: null, color: "#fc5200" },
-    { key: "365", label: "Last 365 days", from: back(365), to: null, color: "#4f93ff" },
-    { key: "90", label: "Last 90 days", from: back(90), to: null, color: "#45c08a" },
+    { key: "all", label: "All-time", from: null, to: null, color: INK() },
+    { key: "365", label: "Last 365 days", from: back(365), to: null, color: INK3() },
+    { key: "90", label: "Last 90 days", from: back(90), to: null, color: ACC() },
     ...years.map((y) => ({ key: y, label: y, from: `${y}-01-01`, to: `${y}-12-31` })),
   ];
   // Years draw from a fixed set after the window colors; color follows the entity.
-  const yColors = ["#9b6bff", "#ec5fa6", "#ffd23f", "#8b94a3"];
+  const yColors = [css("--e2"), css("--e4"), css("--t-workout"), INK2()];
   opts.filter((o) => !o.color).forEach((o, i) => (o.color = yColors[i % yColors.length]));
   if (!curveWindows) curveWindows = new Set(["all", "365", "90"]);
   const el = $("#pacecurve-controls");
@@ -165,8 +143,8 @@ function setupPaceCurve(recs) {
       c.forEach((p) => allPace.push(p.pace_s));
       traces.push({
         type: "scatter", mode: "lines+markers", name: o.label, x: c.map((p) => p.m), y: c.map((p) => p.pace_s),
-        line: { color: o.color, width: o.key === "all" ? 3 : 2, shape: "spline", smoothing: 0.6 },
-        marker: { color: o.color, size: 8, line: { color: css("--bg-elev", "#171a21"), width: 2 } },
+        line: { color: o.color, width: o.key === "90" ? 2.5 : 2, shape: "spline", smoothing: 0.6 },
+        marker: dot(o.color, 8),
         customdata: c.map((p) => p.id),
         text: c.map((p) => `<b>${p.label}</b> · ${fmtDur(p.s)} · ${fmtPace(p.pace_s)}/mi<br>${fmtDate(p.date)}`),
         hovertemplate: `%{text}<extra>${o.label}</extra>`,
@@ -198,12 +176,11 @@ function renderPrTimeline(recs) {
   const gain = prs.map((e) => (e.prev - e.s) / e.prev);
   const gmax = Math.max(0.01, ...gain);
   plot("chart-prtimeline", [
-    mk(firsts, "first effort", { color: "#8b94a3", size: 8, symbol: "circle-open", line: { width: 2 } }),
-    mk(prs, "new best", { color: "#ffd23f", symbol: "star", size: gain.map((g) => 10 + 14 * (g / gmax)),
-      line: { color: css("--bg-elev", "#171a21"), width: 1 } }),
+    mk(firsts, "first effort", { color: INK3(), size: 8, symbol: "circle-open", line: { width: 1.5 } }),
+    mk(prs, "new best (bigger = bigger jump)", dot(ACC(), gain.map((g) => 8 + 12 * (g / gmax)))),
   ], {
-    yaxis: { type: "category", categoryorder: "array", categoryarray: labels, gridcolor: GRID },
-    margin: { l: 70, r: 24, t: 16, b: 40 },
+    yaxis: { type: "category", categoryorder: "array", categoryarray: labels },
+    xaxis: { type: "date", tickformat: "%b %-d" }, margin: { l: 64, r: 16, t: 12, b: 32 },
   }, true);
   const recent = [...prs].reverse().slice(0, 1)[0];
   $("#pr-count").textContent = `${prs.length} personal bests set` + (recent ? ` · most recent: ${recent.label} on ${fmtDate(recent.date)}` : "");
@@ -213,52 +190,49 @@ function renderSuperlatives() {
   const A = Analytics;
   const sup = A.superlatives(state.runs);
   const big = A.biggestPeriods(state.runs);
-  const EMO = { longest: "📏", time: "⏱️", climb: "⛰️", fast5: "⚡", fast10: "🚀", effort: "🔥", hot: "🥵", cold: "🥶", early: "🌅", late: "🌙" };
+  const EMO = {};
   const fmt = (x) => ({
     mi: `${num(x.raw, 1)} mi`, dur: fmtDur(x.raw), ft: `${num(x.raw)} ft`, pace: `${fmtPace(x.raw)}/mi`,
     num: num(x.raw), temp: `${Math.round(x.raw)}°F`,
     clock: `${((Math.floor(x.raw / 60) + 11) % 12) + 1}:${String(x.raw % 60).padStart(2, "0")} ${x.raw < 720 ? "am" : "pm"}`,
   }[x.fmt]);
   const cards = sup.map((x) => `<button class="sup" data-id="${x.id}">
-    <span class="emoji">${EMO[x.key] || "🏅"}</span>
+    
     <span class="sup-body"><span class="sup-title">${x.title}</span><span class="sup-val">${fmt(x)}</span>
     <span class="sup-sub">${escapeHtml(x.name || "")} · ${fmtDate(x.date)}</span></span></button>`);
-  if (big.week) cards.push(`<div class="sup"><span class="emoji">📅</span><span class="sup-body"><span class="sup-title">Biggest week</span>
+  if (big.week) cards.push(`<div class="sup"><span class="sup-body"><span class="sup-title">Biggest week</span>
     <span class="sup-val">${num(big.week.miles, 1)} mi</span><span class="sup-sub">${big.week.runs} runs · week of ${fmtDate(big.week.start)}</span></span></div>`);
-  if (big.month) cards.push(`<div class="sup"><span class="emoji">🗓️</span><span class="sup-body"><span class="sup-title">Biggest month</span>
+  if (big.month) cards.push(`<div class="sup"><span class="sup-body"><span class="sup-title">Biggest month</span>
     <span class="sup-val">${num(big.month.miles, 1)} mi</span><span class="sup-sub">${big.month.runs} runs · ${fmtDate(big.month.start)}</span></span></div>`);
   $("#superlatives").innerHTML = cards.join("");
   $("#superlatives").querySelectorAll("button.sup").forEach((b) => (b.onclick = () => openRun(b.dataset.id)));
 }
 
+// How far you run: one series (runs per distance bin), the most common distance in orange.
 function renderDistanceMix() {
   const runs = state.runs.filter((r) => r.distance_mi > 0);
   const max = Math.max(...runs.map((r) => r.distance_mi));
   const width = max > 16 ? 1 : 0.5;
   const nb = Math.ceil((max + 1e-9) / width);
   const x = Array.from({ length: nb }, (_, i) => (i + 0.5) * width);
-  const traces = TYPE_ORDER.filter((t) => runs.some((r) => r.type === t)).map((t) => {
-    const y = Array(nb).fill(0);
-    runs.filter((r) => r.type === t).forEach((r) => y[Math.min(nb - 1, Math.floor(r.distance_mi / width))]++);
-    return { type: "bar", name: t, x, y, marker: { color: TYPE_COLORS[t], line: { color: css("--bg-elev", "#171a21"), width: 1 } },
-      customdata: x.map((c) => `${num(c - width / 2, 1)}–${num(c + width / 2, 1)} mi`),
-      hovertemplate: `%{customdata}<br>%{y} ${t} runs<extra></extra>` };
-  });
-  plot("chart-disthist", traces, { barmode: "stack", bargap: 0.08, legend: { orientation: "h", y: 1.12, traceorder: "normal", font: { size: 11 } },
-    xaxis: { title: "distance (mi)", gridcolor: GRID }, yaxis: { title: "runs", gridcolor: GRID } });
+  const y = Array(nb).fill(0);
+  runs.forEach((r) => y[Math.min(nb - 1, Math.floor(r.distance_mi / width))]++);
+  const top = y.indexOf(Math.max(...y));
+  plot("chart-disthist", [{ type: "bar", x, y, marker: { color: y.map((_, i) => (i === top ? ACC() : INK3())) },
+    customdata: x.map((c) => `${num(c - width / 2, 1)}–${num(c + width / 2, 1)} mi`), hovertemplate: "%{customdata}<br><b>%{y} runs</b><extra></extra>" }],
+  { showlegend: false, bargap: 0.25, margin: { l: 36, r: 8, t: 18, b: 32 }, xaxis: { ticksuffix: " mi" }, yaxis: { nticks: 4 },
+    annotations: [{ x: x[top], y: y[top], text: `<b>${num(x[top] - width / 2, 1)}–${num(x[top] + width / 2, 1)} mi</b> most common`, showarrow: false, yanchor: "bottom", yshift: 3, xanchor: "left", xshift: -6, font: { size: 11, color: INK() } }] });
 }
 
+// How fast at each distance: every run in ink 3, hard efforts (workouts, races) in orange.
 function renderPaceDistance() {
   const pts = state.points.filter((p) => p.pace_s != null && p.dist > 0);
-  const traces = TYPE_ORDER.filter((t) => pts.some((p) => p.type === t)).map((t) => {
-    const p = pts.filter((x) => x.type === t);
-    return { type: "scatter", mode: "markers", name: t, x: p.map((x) => x.dist), y: p.map((x) => x.pace_s),
-      marker: { color: TYPE_COLORS[t], symbol: TYPE_SYMBOLS[t], size: 8, opacity: 0.65, line: { color: css("--bg-elev", "#171a21"), width: 1 } },
-      customdata: p.map((x) => x.id), text: p.map((x) => `${x.date} · ${x.dist} mi · ${fmtPace(x.pace_s)}/mi`),
-      hovertemplate: `%{text}<extra>${t}</extra>` };
-  });
-  plot("chart-pacedist", traces, { xaxis: { title: "distance (mi)", gridcolor: GRID },
-    yaxis: { title: "pace (/mi)", ...paceAxis(pts.map((p) => p.pace_s)) } }, true);
+  const isHard = (p) => p.type === "workout" || p.type === "race";
+  const tr = (arr, name, marker) => ({ type: "scatter", mode: "markers", name, x: arr.map((p) => p.dist), y: arr.map((p) => p.pace_s), marker,
+    customdata: arr.map((p) => p.id), text: arr.map((p) => `${p.date} · ${p.type} · ${p.dist} mi · ${fmtPace(p.pace_s)}/mi`),
+    hovertemplate: "%{text}<extra></extra>" });
+  plot("chart-pacedist", [tr(pts.filter((p) => !isHard(p)), "other runs", dot(INK3(), 7, { opacity: 0.7 })), tr(pts.filter(isHard), "workouts & races", dot(ACC(), 9))],
+    { margin: { l: 48, r: 8, t: 20, b: 32 }, xaxis: { ticksuffix: " mi" }, yaxis: { ...paceAxis(pts.map((p) => p.pace_s)) } }, true);
 }
 
 /* =================== Years tab =================== */
@@ -292,8 +266,8 @@ function setupYoy() {
     const newest = [...series].reverse();
     const traces = [], ann = [];
     newest.forEach((s, i) => {
-      const color = i < YEAR_COLORS.length ? YEAR_COLORS[i] : "#8b94a3";
-      const faded = i >= YEAR_COLORS.length;
+      const YC = yearColors(), color = YC[Math.min(i, YC.length - 1)];
+      const faded = i >= 2;
       traces.push({ type: "scatter", mode: "lines", name: s.year, x: s.x, y: s.y,
         line: { color, width: i === 0 ? 3.5 : 2, shape: "hv" }, opacity: faded ? 0.45 : 1,
         hovertemplate: `%{x|%b %d} · %{y:,.${DIG[yoyMetric]}f} ${UNIT[yoyMetric]}<extra>${s.year}</extra>` });
@@ -303,7 +277,7 @@ function setupYoy() {
     });
     plot("chart-yoy", traces.reverse(), {
       xaxis: { type: "date", tickformat: "%b", dtick: narrow() ? "M3" : "M1", tickangle: 0, range: ["2000-01-01", "2001-01-12"], gridcolor: GRID, hoverformat: "%b %d" },
-      yaxis: { title: UNIT[yoyMetric], gridcolor: GRID, rangemode: "tozero" },
+      yaxis: { ticksuffix: ` ${UNIT[yoyMetric]}`, rangemode: "tozero", nticks: 5 },
       margin: { l: narrow() ? 44 : 56, r: narrow() ? 70 : 90, t: 16, b: 40 }, annotations: ann, hovermode: "x unified", showlegend: false,
     });
     // Headline: this year vs. last year at the same point.
@@ -370,22 +344,17 @@ function renderYearReview() {
   const traces = [];
   if (hasPrev) {
     const full = A.yearSummary(state.runs, prevYear);
-    traces.push({ type: "bar", name: prevYear, x: MONTHS, y: full.byMonth, marker: { color: "#4f93ff" }, opacity: 0.55,
+    traces.push({ type: "bar", name: prevYear, x: MONTHS, y: full.byMonth, marker: { color: INK3() },
       hovertemplate: `%{x} ${prevYear}<br>%{y:.1f} mi<extra></extra>` });
   }
-  traces.push({ type: "bar", name: y, x: MONTHS, y: cur.byMonth, marker: { color: "#fc5200" },
+  traces.push({ type: "bar", name: y, x: MONTHS, y: cur.byMonth, marker: { color: ACC() },
     customdata: cur.runsByMonth, hovertemplate: `%{x} ${y}<br>%{y:.1f} mi · %{customdata} runs<extra></extra>` });
-  plot("chart-year-months", traces, { barmode: "group", bargap: 0.25, bargroupgap: 0.08,
+  plot("chart-year-months", traces, { barmode: "group", bargap: capGap("chart-year-months", 12 * traces.length, 0.25), bargroupgap: 0.12,
     xaxis: { gridcolor: GRID, tickangle: 0, ...(narrow() ? { tickvals: MONTHS, ticktext: MONTHS.map((m) => m[0]) } : {}) },
-    yaxis: { title: "miles", gridcolor: GRID }, showlegend: traces.length > 1 });
+    yaxis: { ticksuffix: " mi", nticks: 4 }, showlegend: traces.length > 1 });
 
-  // Type mix donut + punch card for the selected year.
-  const order = TYPE_ORDER.filter((t) => cur.byType[t]);
-  Plotly.newPlot("chart-year-types", [{ type: "pie", hole: 0.62, labels: order, values: order.map((t) => cur.byType[t]),
-    marker: { colors: order.map((t) => TYPE_COLORS[t]), line: { color: css("--bg-elev", "#171a21"), width: 2 } }, sort: false,
-    textinfo: "label+percent", hovertemplate: "%{label}: %{value} runs<extra></extra>" }],
-  { ...baseLayout(), margin: { l: 10, r: 10, t: 10, b: 10 }, showlegend: false,
-    annotations: [{ text: `<b>${cur.runs}</b><br>runs`, showarrow: false, font: { size: 15, color: HOVER_FG } }] }, CONFIG);
+  // The year's run-type mix as a segmented bar (no donuts), then the punch card.
+  segBar($("#chart-year-types"), TYPE_ORDER_SEG.filter((t) => cur.byType[t]).map((t) => ({ label: t, value: cur.byType[t], color: TYPE_COLORS[t] })), { unit: "" });
   drawPunchCard(state.runs.filter((r) => r.date.startsWith(y)), "chart-year-punch");
 }
 

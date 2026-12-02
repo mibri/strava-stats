@@ -3,10 +3,9 @@
 const SAMPLE = new URLSearchParams(location.search).has("sample");
 const DATA = SAMPLE ? "sample" : "../data/clean";
 const MEDIA = SAMPLE ? "sample/media" : "../data/media";
-const TYPE_COLORS = {
-  easy: "#4f93ff", long: "#ec5fa6", workout: "#fc5200",
-  recovery: "#45c08a", race: "#ffd23f",
-};
+// Run-type, zone and phase colors live in CSS (docs/DESIGN.md) so they follow the theme;
+// readTheme() copies them into these objects, which charts read at render time.
+const TYPE_COLORS = { easy: "#257de0", long: "#ee7fac", workout: "#6a4ce2", recovery: "#00b894", race: "#f2a600" };
 // Distinct marker shapes so types stay separable where dots overlap.
 const TYPE_SYMBOLS = {
   easy: "circle", long: "diamond", workout: "triangle-up",
@@ -23,8 +22,13 @@ let HOVER_BG = css("--hover-bg", "#1f242d");
 let HOVER_FG = css("--hover-fg", "#e7ecf3");
 let HOVER_BORDER = css("--hover-border", "#3a424f");
 // Basemaps (keyless vector tiles + raster fallbacks) live in basemap.js → addBasemap(map).
-const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "Inter, -apple-system, Segoe UI, Roboto, sans-serif", size: 11.5 };
+const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "Archivo, -apple-system, Segoe UI, Roboto, sans-serif", size: 11.5 };
 function readTheme() {
+  Object.keys(TYPE_COLORS).forEach((t) => (TYPE_COLORS[t] = css(`--t-${t}`, TYPE_COLORS[t])));
+  ZONE_COLORS.splice(0, 5, ...[1, 2, 3, 4, 5].map((i) => css(`--e${i}`, ZONE_COLORS[i - 1])));
+  if (typeof PHASE_COLORS !== "undefined") {
+    Object.assign(PHASE_COLORS, { Taper: css("--e1"), Base: css("--e2"), Build: css("--e3"), Peak: css("--e4"), Race: css("--e5") });
+  }
   GRID = css("--grid", GRID); HOVER_BG = css("--hover-bg", HOVER_BG);
   HOVER_FG = css("--hover-fg", HOVER_FG); HOVER_BORDER = css("--hover-border", HOVER_BORDER);
   PLOT_FONT.color = css("--muted", PLOT_FONT.color);
@@ -74,24 +78,59 @@ function paceAxis(values) {
 
 // Shared chart look: hairline grid, no axis lines, small muted ticks, compact titles,
 // rounded bars, and a hover card that matches the page surfaces.
-const AXIS = () => ({ gridcolor: GRID, zeroline: false, showline: false, ticks: "", tickfont: { size: 11 },
+// One chart look for the whole app (docs/DESIGN.md §6): horizontal hairline gridlines
+// only, no axis lines or zero lines, small ink-2 ticks, compact titles, a top-left legend,
+// rounded bar ends, and a hover card that matches the page.
+const AXIS = () => ({ gridcolor: GRID, gridwidth: 1, zeroline: false, showline: false, ticks: "", tickfont: { size: 11 },
   title: { font: { size: 11, color: PLOT_FONT.color } }, automargin: true });
-const axisWith = (o = {}) => {
-  const a = { ...AXIS(), ...o };
+const axisWith = (o = {}, isX) => {
+  const a = { ...AXIS(), ...(isX ? { showgrid: false } : {}), ...o };
   if (typeof o.title === "string") a.title = { text: o.title, font: { size: 11, color: PLOT_FONT.color } };
   return a;
 };
-const baseLayout = (over = {}) => ({
-  paper_bgcolor: "transparent", plot_bgcolor: "transparent",
-  font: PLOT_FONT, margin: { l: 56, r: 24, t: 16, b: 40 },
-  legend: { orientation: "h", y: 1.12, font: { size: 11 } },
-  hovermode: "closest", barcornerradius: 3,
-  hoverlabel: { bgcolor: HOVER_BG, bordercolor: HOVER_BORDER,
-    font: { family: PLOT_FONT.family, color: HOVER_FG, size: 12 }, align: "left" },
-  ...over,
-  xaxis: axisWith(over.xaxis), yaxis: axisWith(over.yaxis),
-  ...(over.yaxis2 ? { yaxis2: { ...axisWith(over.yaxis2), showgrid: false } } : {}),
-});
+const baseLayout = (over = {}) => {
+  const L = {
+    paper_bgcolor: "transparent", plot_bgcolor: "transparent",
+    font: PLOT_FONT, margin: { l: 52, r: 16, t: 12, b: 36 },
+    legend: { orientation: "h", x: 0, xanchor: "left", y: 1.14, font: { size: 11.5, color: css("--muted", "#a3a098") }, itemwidth: 30 },
+    hovermode: "closest", barcornerradius: 4,
+    hoverlabel: { bgcolor: HOVER_BG, bordercolor: HOVER_BORDER,
+      font: { family: PLOT_FONT.family, color: HOVER_FG, size: 12 }, align: "left" },
+    ...over,
+    xaxis: axisWith(over.xaxis, true), yaxis: axisWith(over.yaxis),
+  };
+  // Extra axes (small multiples) get the same treatment.
+  Object.keys(over).filter((k) => /^[xy]axis\d+$/.test(k)).forEach((k) => (L[k] = axisWith(over[k], k[0] === "x")));
+  return L;
+};
+// Design tokens for traces, read at render time so they follow the theme.
+const INK = () => css("--text", "#ecebe6");
+const INK2 = () => css("--muted", "#a3a098");
+const INK3 = () => css("--faint", "#6f6c65");
+const ACC = () => css("--accent", "#fc5200");
+const PAPER = () => css("--bg", "#10100e");
+const wash = (hex, a = 0.1) => (typeof rgba === "function" ? rgba(hex, a) : hex);
+// Markers: >= 8px with a 2px paper-colored ring so they read where they overlap.
+const dot = (color, size = 8, extra = {}) => ({ color, size, line: { color: PAPER(), width: 2 }, ...extra });
+// Trend line: ink, 2px, gently smoothed.
+const trendLine = (color) => ({ color: color || INK(), width: 2, shape: "spline", smoothing: 0.6 });
+// Bars never wider than 24px: widen the gap to fit the container (docs/DESIGN.md §6).
+const capGap = (id, n, min = 0.35) => {
+  const el = document.getElementById(id), w = (el && el.clientWidth) || 900;
+  return Math.min(0.85, Math.max(min, 1 - 24 / Math.max(1, (w - 70) / Math.max(1, n))));
+};
+
+/* Tall segmented bar: one whole split into parts (<= 6), share printed inside each part
+   that has room, legend underneath in block order. Replaces donuts (docs/DESIGN.md §6). */
+function segBar(el, parts, { unit = "" } = {}) {
+  const tot = parts.reduce((s, p) => s + p.value, 0) || 1;
+  el.innerHTML = `<div class="segbar" role="img" aria-label="${parts.map((p) => `${p.label} ${Math.round((p.value / tot) * 100)}%`).join(", ")}">
+      ${parts.filter((p) => p.value > 0).map((p) => {
+        const pct = (p.value / tot) * 100;
+        return `<span style="flex:${p.value};--c:${p.color}" title="${p.label}: ${num(p.value)}${unit} (${Math.round(pct)}%)">${pct >= 9 ? `<b>${Math.round(pct)}%</b>` : ""}</span>`;
+      }).join("")}</div>
+    <div class="segbar-legend">${parts.filter((p) => p.value > 0).map((p) => `<span><i style="background:${p.color}"></i>${p.label} <b>${num(p.value)}${unit}</b></span>`).join("")}</div>`;
+}
 const CONFIG = { displayModeBar: false, responsive: true };
 
 /* plot + wire click-to-open-run (points must carry customdata = run id) */
@@ -116,6 +155,7 @@ function rolling(arr, win) {
 
 /* ---------- boot ---------- */
 async function boot() {
+  readTheme();                         // pull palette tokens (run types, effort ramp) from CSS
   // Data source: an in-browser build (dropped export, cached in IndexedDB) takes
   // precedence; otherwise fetch the Python pipeline's files from data/clean.
   let build = null;
@@ -154,7 +194,7 @@ async function boot() {
   state.coachPlan = SAMPLE ? null : await fetch("../coach/plan.json", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
-  renderHome();
+  renderToday();
   setupTimeframe();
   renderProgression();
   renderRuns();
@@ -179,15 +219,15 @@ const revealedPanels = new Set();
 function setupChartReveals() {
   if (reduceMotion()) return;
   document.querySelectorAll(".chart").forEach((c) => c.classList.add("chart-pending"));
-  // Reveal the panel active at load (home) once its hidden state has actually painted.
-  requestAnimationFrame(() => requestAnimationFrame(() => revealPanelCharts("home")));
+  // Reveal the panel active at load (today) once its hidden state has actually painted.
+  requestAnimationFrame(() => requestAnimationFrame(() => revealPanelCharts("today")));
 }
 
 function revealPanelCharts(panelId) {
   if (reduceMotion()) return;
   const charts = document.querySelectorAll(`#${panelId} .chart`);
   if (!charts.length) return;
-  if (panelId !== "home") {
+  if (panelId !== "today") {
     if (revealedPanels.has(panelId)) return;
     revealedPanels.add(panelId);
     charts.forEach((el) => {
@@ -221,10 +261,12 @@ function showSampleBanner() {
 // Every view has a URL: #<tab>, #run/<id>, #compare/<idA>/<idB>. Tabs push history so
 // Back walks through them; the run/compare modal is a history entry of its own, so Back
 // closes it (and the ✕ button is just "Back" when we opened it).
-const TABS = ["home", "training", "trends", "records", "years", "runs", "map"];
-const TAB_ALIASES = { overview: "home", progression: "trends" };          // old links keep working
+// Four tabs, one question each (docs/DESIGN.md). Old links keep working via aliases.
+const TABS = ["today", "fitness", "records", "runs"];
+const TAB_ALIASES = { overview: "today", home: "today", training: "today", trends: "fitness", progression: "fitness", years: "records" };
+const RUNS_VIEWS = ["list", "calendar", "map"];
 let mapBuilt = false, modalPushed = false;
-const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "home";
+const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "today";
 
 function activateTab(id) {
   const btn = document.querySelector(`.tab[data-tab="${id}"]`);
@@ -235,19 +277,11 @@ function activateTab(id) {
   if (btn.scrollIntoView) btn.scrollIntoView({ block: "nearest", inline: "nearest" });   // phones: tab strip scrolls
   moveInk();
   enterPanel($(`#${id}`));
-  if (id === "map") {
-    if (!mapBuilt) { buildHeatmap(); mapBuilt = true; }
-    // Returning to an already-built map: the container was display:none, so Leaflet's
-    // cached size is stale. Recompute it immediately (the throttled window-resize path
-    // is what left the map blank for a beat).
-    else if (state.heatmap) state.heatmap.invalidateSize();
-  }
   // Records / Years render on first visit, once their panel has real width.
   drawCmpBar();
   if (staleTheme.has(id)) { staleTheme.delete(id); rerenderPanel(id); }
-  if (id === "training" && !trainingBuilt) renderTraining();
   if (id === "records") renderRecords();
-  if (id === "years") renderYears();
+  if (id === "runs") setRunsView(state.runsView || "list", true);
   revealPanelCharts(id);
   window.dispatchEvent(new Event("resize"));
 }
@@ -258,15 +292,39 @@ function go(hash, replace = false) {
   else location.hash = hash;                    // → hashchange → route()
 }
 
+// Runs has three lenses on the same runs. Each has a URL (#runs, #runs/calendar, #runs/map).
+function setRunsView(v, fromTab) {
+  if (!RUNS_VIEWS.includes(v)) v = "list";
+  state.runsView = v;
+  document.querySelectorAll("#runs .runs-view").forEach((el) => el.classList.toggle("hidden", el.dataset.view !== v));
+  document.querySelectorAll("#runs-views button").forEach((b) => b.classList.toggle("active", b.dataset.v === v));
+  $("#runs").classList.toggle("view-map", v === "map");
+  const note = $("#runs-bar-note");
+  if (note) note.textContent = v === "list" ? "" : v === "calendar" ? "Every day you ran, shaded by how much. Click a day to open its run." : `${(state.routes && state.routes.features.length) || 0} routes. Click one to open the run.`;
+  if (v === "map") {
+    if (!mapBuilt) { buildHeatmap(); mapBuilt = true; }
+    else if (state.heatmap) state.heatmap.invalidateSize();   // container was hidden: Leaflet's size is stale
+  }
+  if (v === "calendar" && !state.calBuilt) { state.calBuilt = true; setupCalendarMetric(); }
+  drawCmpBar();
+  if (!fromTab) window.dispatchEvent(new Event("resize"));
+}
+
 function route() {
-  const [kind, a, b] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const [kind0, a, b] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const kind = kind0 === "map" ? "runs" : kind0;
+  if (kind0 === "map" || (kind === "runs" && RUNS_VIEWS.includes(a))) state.runsView = kind0 === "map" ? "map" : a;
+  else if (kind === "runs") state.runsView = "list";
   if (kind === "run" && a) return renderRun(a);
   if (kind === "compare" && a && b) return renderCompare(a, b);
   if (kind === "pick" && a) { showModal(); return renderComparePicker(a); }
   hideModal();
   modalPushed = false;
   const tab = TAB_ALIASES[kind] || kind;
-  if (TABS.includes(tab)) activateTab(tab);
+  if (TABS.includes(tab)) {
+    if (tab === "runs" && currentTab() === "runs") setRunsView(state.runsView);
+    activateTab(tab);
+  }
 }
 
 // The active tab sits on a sliding "ink" pill. It glides between tabs; on first paint and
@@ -303,7 +361,8 @@ function setupTabs() {
   });
   // Clicking the logo/wordmark returns to the Overview tab.
   const brand = $("#brand-home");
-  const goHome = () => document.querySelector('.tab[data-tab="home"]').click();
+  const goHome = () => document.querySelector('.tab[data-tab="today"]').click();
+  document.querySelectorAll("#runs-views button").forEach((b) => (b.onclick = () => go(b.dataset.v === "list" ? "#runs" : `#runs/${b.dataset.v}`)));
   if (brand) { brand.onclick = goHome; brand.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } }; }
 }
 
@@ -314,11 +373,10 @@ function setupTabs() {
 // out of the toggle button.
 const staleTheme = new Set();
 function rerenderPanel(id) {
-  if (id === "home") renderHome(true);
-  else if (id === "trends") renderProgression();
-  else if (id === "training" && trainingBuilt) renderTraining();
-  else if (id === "records" && recordsBuilt) { recordsBuilt = false; renderRecords(); }
-  else if (id === "years" && yearsBuilt) { yearsBuilt = false; renderYears(); }
+  if (id === "today") renderToday(true);
+  else if (id === "fitness") renderProgression();
+  else if (id === "records" && recordsBuilt) { recordsBuilt = false; yearsBuilt = false; renderRecords(); }
+  else if (id === "runs") { drawRows(); if (state.calBuilt) renderCalendar(); }
 }
 function rethemeAll() {
   readTheme();
@@ -382,7 +440,8 @@ function setupShortcuts() {
     }
     if (modalOpen && state.openRunId && e.key === "c") return go(`#pick/${state.openRunId}`, true);
     if (modalOpen) return;
-    if (/^[1-7]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
+    if (/^[1-4]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
+    if (e.key === "m") return go("#runs/map");
     if (e.key === "t") return window.toggleTheme && window.toggleTheme();
   });
 }
@@ -456,8 +515,8 @@ function renderCalendar() {
   const max = vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.98))] : 1;
   // Light mode needs a pale→deep ramp (more miles = darker); the dark-mode ramp goes the
   // other way (more miles = brighter), which would read inverted on a white background.
-  const light = document.documentElement.getAttribute("data-theme") === "light";
-  const ramp = light ? ["#ffd2b8", "#ff9e66", "#f0631b", "#c43c00"] : ["#5c2e12", "#9c4410", "#d65a10", "#fc5200"];
+  // Sequential: the effort ramp, its first step softened toward the paper for "a little".
+  const ramp = ["color-mix(in srgb, var(--e1) 45%, var(--bg-elev2))", "var(--e1)", "var(--e3)", "var(--e4)"];
   const color = (mi) => {
     if (mi <= 0) return "var(--bg-elev2)";
     const r = Math.min(1, mi / max);
@@ -511,17 +570,6 @@ function renderCalendar() {
   }
 }
 
-function renderPhotoStrip() {
-  const photos = state.summary.photos || [];
-  if (!photos.length) { $("#photos-card").style.display = "none"; return; }
-  const shuffled = [...photos].sort(() => Math.random() - 0.5).slice(0, 30);
-  state.lbSet = shuffled;
-  $("#photo-strip").innerHTML = shuffled.map((p, i) =>
-    `<img src="${mediaUrl(p.file)}" loading="lazy" data-i="${i}" title="${escapeHtml(p.name)} · ${p.date}" />`).join("");
-  $("#photo-strip").querySelectorAll("img").forEach((img) =>
-    (img.onclick = () => openLightbox(state.lbSet, +img.dataset.i)));
-}
-
 /* ---------- lightbox ---------- */
 function openLightbox(set, i) {
   state.lbCur = { set, i };
@@ -544,273 +592,259 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") lbStep(1);
 });
 
-/* ---------- progression ---------- */
+/* ---------- fitness (formerly progression) ---------- */
 function renderProgression() {
   const s = state.summary;
   const pts = state.points.filter((p) => inFrame(p.date));
   const w = s.weekly.filter((d) => inFrame(d.x));
   const fit = s.fitness.filter((d) => inFrame(d.date));
+  const dateAxis = { type: "date", tickformat: "%b %-d", hoverformat: "%b %-d, %Y" };
 
-  // Weekly volume + 4wk avg
+  // Weekly volume: your miles (orange) and the 4-week average (ink).
   plot("chart-volume", [
-    { type: "bar", name: "miles", x: w.map((d) => d.x), y: w.map((d) => d.miles),
-      marker: { color: "#fc520099" }, hovertemplate: "%{x}<br>%{y:.1f} mi<extra></extra>" },
-    { type: "scatter", mode: "lines", name: "4-wk avg", x: w.map((d) => d.x),
-      y: rolling(w.map((d) => d.miles), 4), line: { color: "#ffd23f", width: 3 } },
-  ], { yaxis: { title: "miles", gridcolor: GRID } });
+    { type: "bar", name: "miles", x: w.map((d) => d.x), y: w.map((d) => d.miles), marker: { color: ACC() },
+      hovertemplate: "Week of %{x|%b %-d}<br><b>%{y:.1f} mi</b><extra></extra>" },
+    { type: "scatter", mode: "lines", name: "4-week average", x: w.map((d) => d.x), y: rolling(w.map((d) => d.miles), 4),
+      line: trendLine(), hovertemplate: "4-wk avg %{y:.1f} mi<extra></extra>" },
+  ], { bargap: capGap("chart-volume", w.length), xaxis: dateAxis, yaxis: { ticksuffix: " mi", nticks: 5 } });
 
-  // Race times — actual bests vs projected (combined, distance-selectable)
   drawRaces();
 
-  // Fitness / fatigue / form
+  // Fitness and fatigue share a unit, so one axis; form goes on its own chart below.
   plot("chart-fitness", [
-    { type: "scatter", mode: "lines", name: "Form (TSB)", x: fit.map((d) => d.date), y: fit.map((d) => d.tsb),
-      yaxis: "y2", fill: "tozeroy", line: { color: "#45c08a", width: 1 }, fillcolor: "#45c08a22" },
     { type: "scatter", mode: "lines", name: "Fitness (CTL)", x: fit.map((d) => d.date), y: fit.map((d) => d.ctl),
-      line: { color: "#4f93ff", width: 3 } },
+      line: { color: ACC(), width: 2.5 }, fill: "tozeroy", fillcolor: wash(ACC(), 0.08), hovertemplate: "fitness <b>%{y:.0f}</b><extra></extra>" },
     { type: "scatter", mode: "lines", name: "Fatigue (ATL)", x: fit.map((d) => d.date), y: fit.map((d) => d.atl),
-      line: { color: "#fc5200", width: 2, dash: "dot" } },
-  ], {
-    margin: { l: 56, r: 64, t: 16, b: 40 },
-    yaxis: { title: "load", gridcolor: GRID },
-    yaxis2: { title: { text: "form", standoff: 16 }, overlaying: "y", side: "right",
-      zeroline: true, zerolinecolor: GRID, showgrid: false, automargin: true },
-  });
+      line: { color: INK3(), width: 1.5 }, hovertemplate: "fatigue %{y:.0f}<extra></extra>" },
+  ], { hovermode: "x unified", xaxis: dateAxis, yaxis: { nticks: 5 } });
+  plot("chart-form", [
+    { type: "scatter", mode: "lines", name: "Form (TSB)", x: fit.map((d) => d.date), y: fit.map((d) => d.tsb), fill: "tozeroy",
+      line: { color: INK(), width: 1.5 }, fillcolor: wash(INK3(), 0.18), hovertemplate: "%{x|%b %-d}<br>form <b>%{y:.0f}</b><extra></extra>" },
+  ], { showlegend: false, margin: { l: 52, r: 16, t: 6, b: 30 }, xaxis: dateAxis, yaxis: { nticks: 4, zeroline: true, zerolinecolor: INK3(), zerolinewidth: 1 },
+    shapes: [{ type: "rect", xref: "paper", x0: 0, x1: 1, y0: -30, y1: -10, fillcolor: wash(css("--warn", "#f0b440"), 0.07), line: { width: 0 }, layer: "below" }],
+    annotations: [{ xref: "paper", x: 1, y: -10, yanchor: "top", xanchor: "right", text: "building", showarrow: false, font: { size: 10.5, color: INK2() } }] });
 
-  // Injury-risk ACWR
+  // Load balance (ACWR) with the sweet-spot and spike bands.
   const acwr = fit.filter((d) => d.acwr != null);
   plot("chart-acwr", [
     { type: "scatter", mode: "lines", x: acwr.map((d) => d.date), y: acwr.map((d) => d.acwr),
-      line: { color: HOVER_FG, width: 2 }, hovertemplate: "%{x}<br>ACWR %{y:.2f}<extra></extra>" },
+      line: { color: INK(), width: 2 }, hovertemplate: "%{x|%b %-d}<br>ACWR <b>%{y:.2f}</b><extra></extra>" },
   ], {
+    showlegend: false, xaxis: dateAxis,
     shapes: [
-      { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 0.8, y1: 1.3, fillcolor: "#45c08a18", line: { width: 0 } },
-      { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 1.5, y1: 3, fillcolor: "#e24b4a18", line: { width: 0 } },
+      { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 0.8, y1: 1.3, fillcolor: wash(css("--good", "#3ccf91"), 0.1), line: { width: 0 }, layer: "below" },
+      { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 1.5, y1: 3, fillcolor: wash(css("--bad", "#f0605a"), 0.08), line: { width: 0 }, layer: "below" },
     ],
-    yaxis: { title: "acute : chronic", gridcolor: GRID, range: [0, Math.max(2, ...acwr.map((d) => d.acwr)) + 0.2] },
+    annotations: [
+      { xref: "paper", x: 1, y: 1.3, yanchor: "top", xanchor: "right", text: "balanced", showarrow: false, font: { size: 10.5, color: INK2() } },
+      { xref: "paper", x: 1, y: 1.5, yanchor: "bottom", xanchor: "right", text: "spike", showarrow: false, font: { size: 10.5, color: INK2() } },
+    ],
+    yaxis: { range: [0, Math.max(2, ...acwr.map((d) => d.acwr)) + 0.2], nticks: 5 },
   });
 
-  // Aerobic efficiency (easy/long runs)
-  drawEF("chart-ef", pts.filter((p) => ["easy", "long", "recovery"].includes(p.type) && p.ef != null), "ef", "speed per heartbeat →");
+  drawEF("chart-ef", pts.filter((p) => ["easy", "long", "recovery"].includes(p.type) && p.ef != null), "ef", "efficiency");
+  drawEF("chart-hill", pts.filter((p) => p.ef_gap != null && p.elev_pm >= 40), "ef_gap", "climb-adjusted efficiency");
 
-  // Hill efficiency (grade-adjusted EF, hilly runs only)
-  drawEF("chart-hill", pts.filter((p) => p.ef_gap != null && p.elev_pm >= 40), "ef_gap", "climb-adjusted speed per heartbeat →");
-
-  // Pace trend by type — type toggles + optional per-type trend lines
   state.curPts = pts;
   if (!state.paceControlsBuilt) { setupPaceControls(); state.paceControlsBuilt = true; }
   drawPaceChart();
 
-  // Aerobic durability — decoupling on long runs
+  // Durability: long-run drift, under 5% shaded as "solid".
   const dec = pts.filter((p) => p.decoup != null && ["long", "easy"].includes(p.type) && p.dist >= 8);
   plot("chart-decoup", [
     { type: "scatter", mode: "markers", name: "long runs", x: dec.map((p) => p.date), y: dec.map((p) => p.decoup),
-      marker: { color: "#9b6bff", size: 8, opacity: 0.7 }, customdata: dec.map((p) => p.id),
-      text: dec.map((p) => `${p.date} · ${p.dist} mi · drift ${p.decoup}%`), hovertemplate: "%{text}<extra></extra>" },
-    { type: "scatter", mode: "lines", name: "trend", x: dec.map((p) => p.date), y: rolling(dec.map((p) => p.decoup), 5),
-      line: { color: "#ffd23f", width: 3 } },
+      marker: dot(INK3(), 9), customdata: dec.map((p) => p.id),
+      text: dec.map((p) => `${p.date} · ${p.dist} mi`), hovertemplate: "%{text}<br>drift <b>%{y:.1f}%</b><extra></extra>" },
+    { type: "scatter", mode: "lines", name: "trend", x: dec.map((p) => p.date), y: rolling(dec.map((p) => p.decoup), 5), line: trendLine(ACC()), hoverinfo: "skip" },
   ], {
-    shapes: [{ type: "rect", xref: "paper", x0: 0, x1: 1, y0: -3, y1: 5, fillcolor: "#45c08a18", line: { width: 0 } }],
-    yaxis: { title: "HR drift (%)", gridcolor: GRID },
+    shapes: [{ type: "rect", xref: "paper", x0: 0, x1: 1, y0: -3, y1: 5, fillcolor: wash(css("--good", "#3ccf91"), 0.09), line: { width: 0 }, layer: "below" }],
+    xaxis: dateAxis, yaxis: { ticksuffix: "%", nticks: 5 },
   }, true);
 
-  // Cadence trend
   const cad = pts.filter((p) => p.cadence != null);
   plot("chart-cadence", [
     { type: "scatter", mode: "markers", name: "runs", x: cad.map((p) => p.date), y: cad.map((p) => p.cadence),
-      marker: { color: "#45c08a", size: 6, opacity: 0.5 }, customdata: cad.map((p) => p.id),
-      text: cad.map((p) => `${p.date} · ${Math.round(p.cadence)} spm`), hovertemplate: "%{text}<extra></extra>" },
-    { type: "scatter", mode: "lines", name: "trend", x: cad.map((p) => p.date), y: rolling(cad.map((p) => p.cadence), 8),
-      line: { color: "#ffd23f", width: 3 } },
-  ], { yaxis: { title: "steps / min", gridcolor: GRID } }, true);
+      marker: dot(INK3(), 8), customdata: cad.map((p) => p.id),
+      text: cad.map((p) => `${p.date} · ${p.dist} mi`), hovertemplate: "%{text}<br><b>%{y:.0f} spm</b><extra></extra>" },
+    { type: "scatter", mode: "lines", name: "trend", x: cad.map((p) => p.date), y: rolling(cad.map((p) => p.cadence), 8), line: trendLine(ACC()), hoverinfo: "skip" },
+  ], { xaxis: dateAxis, yaxis: { ticksuffix: " spm", nticks: 5 } }, true);
 
-  // Heat vs pace — all runs, one trace per type so the bands stay separable.
+  // Heat: easy runs in their color, everything else in ink 3, with the fitted line.
   const hot = pts.filter((p) => p.temp_f != null && p.pace_s != null);
-  const hotTraces = TYPE_ORDER.filter((ty) => hot.some((p) => p.type === ty)).map((ty) => {
-    const h = hot.filter((p) => p.type === ty);
-    return {
-      type: "scatter", mode: "markers", name: ty, x: h.map((p) => p.temp_f), y: h.map((p) => p.pace_s),
-      marker: { color: TYPE_COLORS[ty], size: 7, opacity: 0.6, symbol: TYPE_SYMBOLS[ty], line: { color: "#0f1115", width: 0.5 } },
-      customdata: h.map((p) => p.id), text: h.map((p) => `${p.date} · ${Math.round(p.temp_f)}°F · ${fmtPace(p.pace_s)}/mi`),
-      hovertemplate: `%{text}<extra>${ty}</extra>`,
-    };
-  });
-  plot("chart-temp", hotTraces, { xaxis: { title: "temperature (°F)", gridcolor: GRID }, yaxis: { title: "pace (/mi)", ...paceAxis(hot.map((p) => p.pace_s)) } }, true);
+  const he = hot.filter((p) => p.type === "easy"), ho = hot.filter((p) => p.type !== "easy");
+  const lf = Analytics.linFit(he.map((p) => p.temp_f), he.map((p) => p.pace_s));
+  const tx = he.map((p) => p.temp_f), tLo = Math.min(...tx), tHi = Math.max(...tx);
+  plot("chart-temp", [
+    { type: "scatter", mode: "markers", name: "other runs", x: ho.map((p) => p.temp_f), y: ho.map((p) => p.pace_s), marker: dot(INK3(), 7, { opacity: 0.6 }),
+      customdata: ho.map((p) => p.id), text: ho.map((p) => `${p.date} · ${p.type} · ${fmtPace(p.pace_s)}/mi`), hovertemplate: "%{text}<br>%{x:.0f}°F<extra></extra>" },
+    { type: "scatter", mode: "markers", name: "easy runs", x: tx, y: he.map((p) => p.pace_s), marker: dot(TYPE_COLORS.easy, 9),
+      customdata: he.map((p) => p.id), text: he.map((p) => `${p.date} · ${fmtPace(p.pace_s)}/mi`), hovertemplate: "%{text}<br>%{x:.0f}°F<extra></extra>" },
+    ...(lf.n >= 6 && tHi > tLo ? [{ type: "scatter", mode: "lines", name: "easy trend", x: [tLo, tHi], y: [lf.intercept + lf.slope * tLo, lf.intercept + lf.slope * tHi],
+      line: { color: INK(), width: 2 }, hoverinfo: "skip" }] : []),
+  ], { xaxis: { ticksuffix: "°F", showgrid: false }, yaxis: { ...paceAxis(hot.map((p) => p.pace_s)) } }, true);
 
-  // When you run
   drawPatterns();
-
-  // HR zones (all-time)
   drawZones();
 
-  // Easy/hard balance donut (timeframe-aware)
+  // Easy/hard balance: one whole split by run type, as a segmented bar.
   const counts = {};
   pts.forEach((p) => (counts[p.type] = (counts[p.type] || 0) + 1));
-  const order = ["easy", "long", "recovery", "workout", "race"].filter((t) => counts[t]);
-  Plotly.newPlot("chart-balance", [{
-    type: "pie", hole: 0.62, labels: order, values: order.map((t) => counts[t]), sort: false,
-    marker: { colors: order.map((t) => TYPE_COLORS[t]), line: { color: css("--bg-elev", "#121419"), width: 2 } }, textinfo: "label+percent",
-    hovertemplate: "%{label}: %{value} runs<extra></extra>",
-  }], { ...baseLayout(), margin: { l: 10, r: 10, t: 10, b: 10 }, showlegend: false }, CONFIG);
+  segBar($("#chart-balance"), TYPE_ORDER_SEG.filter((t) => counts[t]).map((t) => ({ label: t, value: counts[t], color: TYPE_COLORS[t] })), { unit: "" });
 
   renderTakeaways(pts, w, fit);
   setupSectionNav();
+  if (!state.paceCurveBuilt) {   // the pace curve has its own windows, independent of the timeframe
+    state.paceCurveBuilt = true;
+    setupPaceCurve(state.effortRecs || (state.effortRecs = Analytics.effortsByRun(state.points, state.summary.pr_progression)));
+  }
 }
+// Run types in the validated adjacency order (docs/DESIGN.md §3) for stacked/segmented forms.
+const TYPE_ORDER_SEG = ["recovery", "easy", "long", "workout", "race"];
 
-function drawEF(id, pts, key, ytitle) {
+// Efficiency: each run as an ink-3 dot, the trend in orange (the story is the trend).
+function drawEF(id, pts, key, label) {
   const y = pts.map((p) => p[key] * 1000);
   plot(id, [
-    { type: "scatter", mode: "markers", name: "runs", x: pts.map((p) => p.date), y,
-      marker: { color: key === "ef" ? "#4f93ff" : "#9b6bff", size: 7, opacity: 0.55 },
-      customdata: pts.map((p) => p.id),
-      text: pts.map((p) => `${p.date} · ${p.dist} mi · HR ${p.hr ? Math.round(p.hr) : "—"}`),
-      hovertemplate: "%{text}<extra></extra>" },
-    { type: "scatter", mode: "lines", name: "trend", x: pts.map((p) => p.date), y: rolling(y, 8),
-      line: { color: "#ffd23f", width: 3 } },
-  ], { yaxis: { title: ytitle, gridcolor: GRID } }, true);
+    { type: "scatter", mode: "markers", name: "runs", x: pts.map((p) => p.date), y, marker: dot(INK3(), 8),
+      customdata: pts.map((p) => p.id), text: pts.map((p) => `${p.date} · ${p.dist} mi · ${p.hr ? Math.round(p.hr) : "—"} bpm`),
+      hovertemplate: `%{text}<br>${label} <b>%{y:.1f}</b><extra></extra>` },
+    { type: "scatter", mode: "lines", name: "trend", x: pts.map((p) => p.date), y: rolling(y, 8), line: trendLine(ACC()), hoverinfo: "skip" },
+  ], { xaxis: { type: "date", tickformat: "%b %-d" }, yaxis: { nticks: 5 } }, true);
 }
 
+// When you run: ink-3 bars with your peak day and hour picked out in orange and labeled.
 function drawPatterns() {
-  // Computed from the runs in the selected timeframe (not the all-time summary) so the
-  // day-of-week and hour-of-day counts track the timeframe picker.
   const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const dowRuns = Array(7).fill(0), hours = Array(24).fill(0);
   state.runs.filter((r) => inFrame(r.date)).forEach((r) => {
-    const d = new Date(r.date.replace(" ", "T"));   // local; ISO 'T' keeps Safari happy
-    if (isNaN(d)) return;
-    dowRuns[(d.getDay() + 6) % 7]++;                 // Mon=0 … Sun=6
-    hours[d.getHours()]++;
+    dowRuns[Analytics.dowOf(r.date)]++;
+    const h = Analytics.hourOf(r.date); if (h != null) hours[h]++;
   });
-  plot("chart-dow", [{
-    type: "bar", x: names, y: dowRuns, marker: { color: "#4f93ff" },
-    hovertemplate: "%{x}<br>%{y} runs<extra></extra>",
-  }], { margin: { l: 40, r: 12, t: 10, b: 32 }, yaxis: { title: "runs", gridcolor: GRID } });
-
-  plot("chart-hour", [{
-    type: "bar", x: hours.map((_, h) => `${h}`), y: hours, marker: { color: "#fc5200" },
-    hovertemplate: "%{x}:00<br>%{y} runs<extra></extra>",
-  }], { margin: { l: 40, r: 12, t: 10, b: 32 }, xaxis: { title: "hour of day", gridcolor: GRID }, yaxis: { title: "runs", gridcolor: GRID } });
+  const emph = (arr) => { const m = Math.max(...arr); return arr.map((v) => (v === m && m > 0 ? ACC() : INK3())); };
+  const topLabel = (arr, xs) => { const m = Math.max(...arr), i = arr.indexOf(m); return m ? [{ x: xs[i], y: m, text: `<b>${m}</b>`, showarrow: false, yanchor: "bottom", yshift: 2, font: { size: 11, color: INK() } }] : []; };
+  plot("chart-dow", [{ type: "bar", x: names, y: dowRuns, marker: { color: emph(dowRuns) }, hovertemplate: "%{x}<br><b>%{y} runs</b><extra></extra>" }],
+    { margin: { l: 36, r: 8, t: 14, b: 28 }, bargap: 0.45, showlegend: false, annotations: topLabel(dowRuns, names), yaxis: { nticks: 4 } });
+  const hx = hours.map((_, h) => fmtHour(h));
+  plot("chart-hour", [{ type: "bar", x: hx, y: hours, marker: { color: emph(hours) }, hovertemplate: "%{x}<br><b>%{y} runs</b><extra></extra>" }],
+    { margin: { l: 36, r: 8, t: 14, b: 28 }, bargap: 0.3, showlegend: false, annotations: topLabel(hours, hx),
+      xaxis: { tickvals: hx.filter((_, h) => h % 3 === 0) }, yaxis: { nticks: 4 } });
 }
 
 function setupPaceControls() {
-  const present = TYPE_ORDER.filter((t) => state.runs.some((r) => r.type === t));
-  if (!state.paceTypes) { state.paceTypes = new Set(present); state.paceTrend = true; }
+  const present = TYPE_ORDER_SEG.filter((t) => state.runs.some((r) => r.type === t));
+  if (!state.paceTypes) { state.paceTypes = new Set(present.filter((t) => t !== "race")); state.paceTrend = true; }
   const el = $("#pace-controls");
   el.innerHTML = present.map((t) => {
     const on = state.paceTypes.has(t);
-    return `<button class="type-chip ${on ? "on" : ""}" data-t="${t}" style="${on ? `border-color:${TYPE_COLORS[t]}` : ""}">
-      <span class="glyph" style="color:${on ? TYPE_COLORS[t] : "var(--muted)"}">${TYPE_GLYPH[t]}</span>${t}</button>`;
+    return `<button class="type-chip ${on ? "on" : ""}" data-t="${t}"><span class="glyph" style="color:${on ? TYPE_COLORS[t] : "var(--faint)"}">●</span>${t}</button>`;
   }).join("") +
     `<label class="trend-toggle"><input type="checkbox" id="pace-trend-cb" ${state.paceTrend ? "checked" : ""}/> trend lines</label>`;
   el.querySelectorAll(".type-chip").forEach((b) => (b.onclick = () => {
     const t = b.dataset.t;
     state.paceTypes.has(t) ? state.paceTypes.delete(t) : state.paceTypes.add(t);
+    if (!state.paceTypes.size) state.paceTypes.add(t);
     setupPaceControls(); drawPaceChart();
   }));
   $("#pace-trend-cb").onchange = (e) => { state.paceTrend = e.target.checked; drawPaceChart(); };
 }
 
+// Pace by run type as small multiples: one panel per type on a shared pace axis, so five
+// types never share one scatter (docs/DESIGN.md §3, the all-pairs cap).
 function drawPaceChart() {
   const pts = state.curPts || [];
-  const traces = [];
-  TYPE_ORDER.filter((t) => state.paceTypes.has(t)).forEach((ty) => {
+  const types = TYPE_ORDER_SEG.filter((t) => state.paceTypes.has(t) && pts.some((p) => p.type === t));
+  const traces = [], ann = [], over = {};
+  const n = Math.max(1, types.length), gap = 0.03, wdt = (1 - gap * (n - 1)) / n;
+  const yAx = paceAxis(pts.filter((p) => types.includes(p.type)).map((p) => p.pace_s));
+  types.forEach((ty, i) => {
     const p = pts.filter((x) => x.type === ty).sort((a, b) => (a.date < b.date ? -1 : 1));
-    if (!p.length) return;
-    traces.push({
-      type: "scatter", mode: "markers", name: ty, x: p.map((x) => x.date), y: p.map((x) => x.pace_s),
-      marker: { color: TYPE_COLORS[ty], size: 6, opacity: state.paceTrend ? 0.3 : 0.7,
-        symbol: TYPE_SYMBOLS[ty], line: { color: "#0f1115", width: 0.5 } },
-      customdata: p.map((x) => x.id), text: p.map((x) => `${x.date} · ${x.dist} mi · ${fmtPace(x.pace_s)}/mi`),
-      hovertemplate: `%{text}<extra>${ty}</extra>`,
-    });
+    const xa = i ? `x${i + 1}` : "x";
+    const x0 = i * (wdt + gap);
+    over[i ? `xaxis${i + 1}` : "xaxis"] = { domain: [x0, x0 + wdt], type: "date", tickformat: "%b", nticks: 3, anchor: "y" };
+    traces.push({ type: "scatter", mode: "markers", xaxis: xa, yaxis: "y", x: p.map((q) => q.date), y: p.map((q) => q.pace_s),
+      marker: dot(TYPE_COLORS[ty], 7, { opacity: state.paceTrend ? 0.55 : 0.9 }),
+      customdata: p.map((q) => q.id), text: p.map((q) => `${q.date} · ${q.dist} mi · ${fmtPace(q.pace_s)}/mi`), hovertemplate: `%{text}<extra>${ty}</extra>` });
     if (state.paceTrend && p.length >= 4) {
       const win = Math.min(10, Math.max(3, Math.round(p.length / 4)));
-      traces.push({
-        type: "scatter", mode: "lines", x: p.map((x) => x.date), y: rolling(p.map((x) => x.pace_s), win),
-        line: { color: TYPE_COLORS[ty], width: 3, shape: "spline" }, showlegend: false, hoverinfo: "skip",
-      });
+      traces.push({ type: "scatter", mode: "lines", xaxis: xa, yaxis: "y", x: p.map((q) => q.date), y: rolling(p.map((q) => q.pace_s), win), line: trendLine(), hoverinfo: "skip" });
     }
+    const med = Analytics.median(p.slice(-8).map((q) => q.pace_s));
+    ann.push({ xref: "paper", yref: "paper", x: x0, y: 1.02, xanchor: "left", yanchor: "bottom", showarrow: false,
+      text: `<b>${ty[0].toUpperCase() + ty.slice(1)}</b>  ${med ? `${fmtPace(med)}/mi lately` : ""}`, font: { size: 11.5, color: INK() } });
   });
-  plot("chart-pace", traces, {
-    showlegend: false,
-    yaxis: { title: "pace (/mi)", ...paceAxis(pts.map((p) => p.pace_s)) },
-  }, true);
+  plot("chart-pace", traces, { showlegend: false, annotations: ann, margin: { l: 52, r: 8, t: 26, b: 30 },
+    ...over, yaxis: { ...yAx } }, true);
 }
 
-const RACE_DISTS = ["1 mi", "5k", "10k", "Half", "Marathon"];
 let raceDist = null;
 function drawRaces() {
   const prog = state.summary.pr_progression || {};
   const proj = state.summary.projections || {};
+  const RACE_DISTS = ["1 mi", "5k", "10k", "Half", "Marathon"];
   const dists = RACE_DISTS.filter((d) => (prog[d] && prog[d].length) || (proj[d] && proj[d].length));
   if (!dists.length) return;
   // The goal line and default distance come from your training block, if you have one.
   const B = typeof currentBlock === "function" ? currentBlock() : null;
   if (!raceDist || !dists.includes(raceDist)) raceDist = B && dists.includes(B.distance) ? B.distance : dists.includes("Marathon") ? "Marathon" : dists[dists.length - 1];
-
-  $("#race-controls").innerHTML = dists.map((d) =>
-    `<button class="${d === raceDist ? "active" : ""}" data-d="${d}">${d}</button>`).join("");
+  $("#race-controls").innerHTML = dists.map((d) => `<button class="${d === raceDist ? "active" : ""}" data-d="${d}">${d}</button>`).join("");
   $("#race-controls").querySelectorAll("button").forEach((b) => (b.onclick = () => { raceDist = b.dataset.d; drawRaces(); }));
 
   const efforts = (prog[raceDist] || []).filter((p) => inFrame(p.date));
   let b1 = Infinity; const prLine = [];
   efforts.forEach((p) => { if (p.time_s < b1) { b1 = p.time_s; prLine.push(p); } });
-  // projection is a fitness MODEL over time — plot it directly (it rises/falls with
-  // fitness), not as a cumulative best, so it doesn't just trace the PBs.
   const projAll = (proj[raceDist] || []).filter((p) => inFrame(p.date)).sort((a, b) => (a.date < b.date ? -1 : 1));
   const GOAL = B && B.goalS && B.distance === raceDist ? B.goalS : null;
-
   const traces = [];
   if (efforts.length) {
     traces.push({ type: "scatter", mode: "markers", name: "efforts", x: efforts.map((p) => p.date), y: efforts.map((p) => p.time_s),
-      marker: { color: "#4f93ff", size: 6, opacity: 0.3 }, customdata: efforts.map((p) => p.id),
+      marker: dot(INK3(), 7, { opacity: 0.6 }), customdata: efforts.map((p) => p.id),
       text: efforts.map((p) => `${p.date} · ${p.time}`), hovertemplate: "%{text}<extra></extra>" });
     traces.push({ type: "scatter", mode: "lines+markers", name: "your best", x: prLine.map((p) => p.date), y: prLine.map((p) => p.time_s),
-      line: { color: "#fc5200", width: 3, shape: "hv" }, marker: { size: 7, color: "#fc5200" },
-      customdata: prLine.map((p) => p.id), text: prLine.map((p) => `best ${p.time}`), hovertemplate: "%{x}<br>%{text}<extra></extra>" });
+      line: { color: INK(), width: 2, shape: "hv" }, marker: dot(INK(), 8),
+      customdata: prLine.map((p) => p.id), text: prLine.map((p) => `best ${p.time}`), hovertemplate: "%{x}<br><b>%{text}</b><extra></extra>" });
   }
   if (projAll.length) {
-    traces.push({ type: "scatter", mode: "lines", name: "predicted (fitness)", x: projAll.map((p) => p.date), y: projAll.map((p) => p.proj_s),
-      line: { color: "#45c08a", width: 2.5, shape: "spline" },
-      text: projAll.map((p) => `predicted ${fmtDur(p.proj_s)}`), hovertemplate: "%{x}<br>%{text}<extra></extra>" });
+    traces.push({ type: "scatter", mode: "lines", name: "predicted now", x: projAll.map((p) => p.date), y: projAll.map((p) => p.proj_s),
+      line: { color: ACC(), width: 2.5, shape: "spline" },
+      text: projAll.map((p) => `predicted ${fmtDur(p.proj_s)}`), hovertemplate: "%{x}<br><b>%{text}</b><extra></extra>" });
   }
-
-  // y range: efforts span + projection range + goal, clipping the slowest easy-run efforts
   const effSorted = efforts.map((p) => p.time_s).sort((a, b) => a - b);
   const projVals = projAll.map((p) => p.proj_s);
   const lows = [b1, GOAL, ...projVals].filter((x) => x != null && isFinite(x));
   let yLo = Math.min(...lows, ...(effSorted.length ? [effSorted[0]] : []));
-  let yHi = Math.max(
-    effSorted.length ? effSorted[Math.floor(effSorted.length * 0.9)] : 0,
-    GOAL || 0, ...projVals);
+  let yHi = Math.max(effSorted.length ? effSorted[Math.floor(effSorted.length * 0.9)] : 0, GOAL || 0, ...projVals);
   yLo *= 0.985; yHi *= 1.02;
   const xsAll = [...efforts.map((p) => p.date), ...projAll.map((p) => p.date)].sort();
+  const shapes = [], ann = [];
   if (GOAL && xsAll.length) {
-    traces.push({ type: "scatter", mode: "lines", name: `goal ${fmtDur(GOAL)}`, x: [xsAll[0], xsAll[xsAll.length - 1]], y: [GOAL, GOAL],
-      line: { color: "#ffd23f", width: 2, dash: "dash" }, hoverinfo: "skip" });
+    shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, y0: GOAL, y1: GOAL, line: { color: INK2(), width: 1.5, dash: "dash" } });
+    ann.push({ xref: "paper", x: 0, y: GOAL, xanchor: "left", yanchor: "bottom", text: `goal ${fmtDur(GOAL)}`, showarrow: false, font: { size: 11, color: INK2() } });
+  }
+  if (projAll.length) {
+    const L = projAll[projAll.length - 1];
+    ann.push({ x: L.date, y: L.proj_s, text: `<b>${fmtDur(L.proj_s)}</b>`, xanchor: "left", xshift: 6, showarrow: false, font: { size: 11.5, color: INK() } });
   }
   const ticks = []; for (let t = Math.ceil(yLo / 300) * 300; t <= yHi; t += (yHi - yLo > 3600 ? 900 : 300)) ticks.push(t);
   if (typeof tkRaces === "function" && document.querySelector('.takeaway[data-for="chart-races"]')) tkRaces();
-  plot("chart-races", traces, {
-    yaxis: { title: "time", range: [yHi, yLo], gridcolor: GRID, tickvals: ticks, ticktext: ticks.map(fmtDur) },
+  plot("chart-races", traces, { shapes, annotations: ann, margin: { l: 60, r: 56, t: 12, b: 36 },
+    xaxis: { type: "date", tickformat: "%b %-d" },
+    yaxis: { range: [yHi, yLo], tickvals: ticks, ticktext: ticks.map(fmtDur) },
   }, true);
 }
 
+// Zones are ordered by effort, so they ride the effort ramp; value printed at each bar tip.
 function drawZones() {
   const hz = state.summary.hr_zones;
   if (!hz || !hz.zones) { Plotly.purge("chart-zones"); return; }
   const z = hz.zones;
-  const colors = ["#45c08a", "#4f93ff", "#9b6bff", "#fc5200", "#e24b4a"];
   plot("chart-zones", [{
-    type: "bar", orientation: "h",
-    y: z.map((x) => `${x.zone} ${x.label}`), x: z.map((x) => x.time_h),
-    marker: { color: colors }, customdata: z.map((x) => x.runs),
-    text: z.map((x) => `${x.time_h}h`), textposition: "auto",
-    hovertemplate: "%{y}<br>%{x:.1f} h · %{customdata} runs<extra></extra>",
-  }], { margin: { l: 96, r: 24, t: 16, b: 36 },
-    xaxis: { title: `hours (HRmax est. ${hz.hrmax})`, gridcolor: GRID }, yaxis: { gridcolor: GRID } });
+    type: "bar", orientation: "h", y: z.map((x) => `${x.zone} ${x.label}`), x: z.map((x) => x.time_h),
+    marker: { color: ZONE_COLORS }, customdata: z.map((x) => x.runs), width: 0.55,
+    text: z.map((x) => `${x.time_h} h`), textposition: "outside", textfont: { size: 11, color: INK2() }, cliponaxis: false,
+    hovertemplate: "%{y}<br><b>%{x:.1f} h</b> · %{customdata} runs<extra></extra>",
+  }], { margin: { l: 96, r: 40, t: 8, b: 30 }, showlegend: false,
+    xaxis: { ticksuffix: " h", showgrid: true, title: `HR max est. ${hz.hrmax}` }, yaxis: { showgrid: false, autorange: "reversed" } });
 }
-
 
 /* ---------- runs table ---------- */
 function renderRuns() {
@@ -847,7 +881,7 @@ function renderRuns() {
 
 function drawCmpBar() {
   const bar = $("#cmp-bar");
-  const on = $("#runs-table").classList.contains("compare-mode") && currentTab() === "runs";
+  const on = $("#runs-table").classList.contains("compare-mode") && currentTab() === "runs" && (state.runsView || "list") === "list";
   if (!on) { bar.classList.add("hidden"); return; }
   const sel = state.cmpSel.map((id) => state.runs.find((r) => r.id === id)).filter(Boolean);
   const label = (r) => `${escapeHtml(r.name)} <span class="muted">${r.date.slice(0, 10)}</span>`;
@@ -882,8 +916,9 @@ function drawRows() {
   $("#runs-table tbody").innerHTML = rows.map((r) => `
     <tr data-id="${r.id}" class="${picked.has(r.id) ? "picked" : ""}">
       <td class="cmp-col"><input type="checkbox" aria-label="select for comparison" ${picked.has(r.id) ? "checked" : ""} /></td>
+      <td class="g-col">${Glyph.svg(r, 28)}</td>
       <td>${r.date.slice(0, 10)}</td>
-      <td>${escapeHtml(r.name)}${r.n_photos ? " 📷" : ""}${r.exclude_prog ? ` <span class="muted" title="excluded from progression charts">⊘</span>` : ""}${r.description ? ` <span class="muted">· ${escapeHtml(r.description.slice(0, 40))}</span>` : ""}</td>
+      <td>${escapeHtml(r.name)}${r.n_photos ? ` <span class="photo-mark" title="${r.n_photos} photo${r.n_photos === 1 ? "" : "s"}"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>` : ""}${r.exclude_prog ? ` <span class="muted" title="excluded from progression charts">⊘</span>` : ""}${r.description ? ` <span class="muted">· ${escapeHtml(r.description.slice(0, 40))}</span>` : ""}</td>
       <td><span class="pill ${r.type}">${r.type}</span></td>
       <td class="num">${r.distance_mi.toFixed(2)}</td>
       <td class="num">${fmtPace(r.pace_s)}</td>
@@ -900,7 +935,7 @@ function drawRows() {
   const hrW = hrRows.reduce((s, r) => s + r.moving_s, 0);
   const hr = hrW ? hrRows.reduce((s, r) => s + r.avg_hr * r.moving_s, 0) / hrW : null;
   $("#runs-foot").innerHTML = rows.length ? `<tr>
-    <td class="cmp-col"></td><td colspan="3"><b>Total</b> <span class="muted">· ${fmtDur(secs)} moving</span></td>
+    <td class="cmp-col"></td><td></td><td colspan="3"><b>Total</b> <span class="muted">· ${fmtDur(secs)} moving</span></td>
     <td class="num"><b>${num(mi, 1)}</b></td><td class="num">${fmtPace(mi ? secs / mi : null)}</td><td class="num"></td>
     <td class="num">${hr ? Math.round(hr) : "—"}</td><td class="num">${num(ft)}</td><td class="num"></td></tr>` : "";
   const compare = $("#runs-table").classList.contains("compare-mode");
@@ -925,7 +960,7 @@ async function loadStream(id) {
 }
 
 let detailMap = null;
-const ZONE_COLORS = ["#45c08a", "#4f93ff", "#9b6bff", "#fc5200", "#e24b4a"];
+const ZONE_COLORS = ["#f19463", "#ec7239", "#dd5416", "#b0400f", "#7a2c0a"];   // effort ramp; see readTheme
 
 // Modal plumbing shared by the run view, the compare picker and the compare view.
 // The modal is a sheet that slides in from the right and slides back out on close.
@@ -982,10 +1017,10 @@ function runContext(r) {
   const inYear = state.runs.filter((x) => x.date.startsWith(yr));
   const dRank = Analytics.rankOf(r.distance_mi, state.runs.map((x) => x.distance_mi));
   const dRankY = Analytics.rankOf(r.distance_mi, inYear.map((x) => x.distance_mi));
-  if (dRank <= 10) out.push(["📏", dRank === 1 ? "Longest run ever" : `${ord(dRank)} longest run ever`]);
-  else if (dRankY <= 3) out.push(["📏", dRankY === 1 ? `Longest run of ${yr}` : `${ord(dRankY)} longest of ${yr}`]);
+  if (dRank <= 10) out.push(["", dRank === 1 ? "Longest run ever" : `${ord(dRank)} longest run ever`]);
+  else if (dRankY <= 3) out.push(["", dRankY === 1 ? `Longest run of ${yr}` : `${ord(dRankY)} longest of ${yr}`]);
   const eRank = Analytics.rankOf(r.elev_gain_ft, state.runs.map((x) => x.elev_gain_ft));
-  if (r.elev_gain_ft > 0 && eRank <= 10) out.push(["⛰️", eRank === 1 ? "Most climbing ever" : `${ord(eRank)} most climbing ever`]);
+  if (r.elev_gain_ft > 0 && eRank <= 10) out.push(["", eRank === 1 ? "Most climbing ever" : `${ord(eRank)} most climbing ever`]);
   // Best efforts that were all-time or year records when run.
   const recs = state.effortRecs || (state.effortRecs = Analytics.effortsByRun(state.points, state.summary.pr_progression));
   const mine = recs.find((x) => x.id === r.id);
@@ -998,8 +1033,8 @@ function runContext(r) {
       if (all[label] && all[label].id === r.id) allPR.push(label);
       else if (year[label] && year[label].id === r.id) yrPR.push(label);
     }
-    if (allPR.length) out.push(["🏆", `All-time best ${allPR.join(", ")}`]);
-    if (yrPR.length) out.push(["🥇", `${yr}'s best ${yrPR.join(", ")}`]);
+    if (allPR.length) out.push(["", `All-time best ${allPR.join(", ")}`]);
+    if (yrPR.length) out.push(["", `${yr}'s best ${yrPR.join(", ")}`]);
   }
   // Pace percentile among runs of the same type (and similar distance, ±50%).
   const peers = state.runs.filter((x) => x.type === r.type && x.id !== r.id && x.pace_s &&
@@ -1007,8 +1042,8 @@ function runContext(r) {
   if (r.pace_s && peers.length >= 8) {
     const slower = peers.filter((x) => x.pace_s > r.pace_s).length / peers.length;
     const pct = Math.round(slower * 100);
-    if (pct >= 60) out.push(["⚡", `Faster than ${pct}% of similar ${r.type} runs`]);
-    else if (pct <= 25) out.push(["🐢", `Easier than ${100 - pct}% of similar ${r.type} runs`]);
+    if (pct >= 60) out.push(["", `Faster than ${pct}% of similar ${r.type} runs`]);
+    else if (pct <= 25) out.push(["", `Easier than ${100 - pct}% of similar ${r.type} runs`]);
   }
   return out;
 }
@@ -1114,8 +1149,9 @@ async function renderRun(id) {
   const beHtml = Object.entries(be).map(([k, v]) => `<span class="be">${k} <b>${v.t}</b></span>`).join("");
   const photos = (d && d.photos) || [];
   const photoSet = photos.map((f) => ({ file: f, name: r.name, date: r.date.slice(0, 10), id: r.id }));
-  const photoHtml = photos.length
-    ? `<div class="detail-photos">${photos.map((f, i) => `<img src="${mediaUrl(f)}" data-i="${i}" />`).join("")}</div>` : "";
+  // Photos belong to their run: the first is the sheet's cover, the rest a filmstrip under it.
+  const photoHtml = photos.length > 1
+    ? `<div class="filmstrip">${photos.slice(1).map((f, i) => `<img src="${mediaUrl(f)}" data-i="${i + 1}" loading="lazy" alt="Photo ${i + 2} from this run" />`).join("")}</div>` : "";
   const st = d && d.stream || {};
   const formClimbHtml = buildFormClimb(d, r);
   const ctx = runContext(r);
@@ -1140,13 +1176,14 @@ async function renderRun(id) {
     [r.rel_effort ? Math.round(r.rel_effort) : null, "effort"], [r.temp_f != null ? `${Math.round(r.temp_f)}°F` : null, ""],
     [r.elapsed_s && r.moving_s && r.elapsed_s - r.moving_s > 60 ? fmtDur(r.elapsed_s) : null, "elapsed"],
   ].filter(([v]) => v != null && v !== "—");
+  const head = `<h2>${escapeHtml(r.name)}</h2>
+      <div class="run-meta"><span class="pill ${r.type}">${r.type}</span><span>${when}</span></div>`;
   $("#modal-body").innerHTML = `
-    <div class="run-head"><div>
-      <h2>${escapeHtml(r.name)}</h2>
-      <div class="run-meta"><span class="pill ${r.type}">${r.type}</span><span>${when}</span></div>
-      ${r.description ? `<p class="run-desc">${escapeHtml(r.description)}</p>` : ""}
-    </div></div>
-    ${ctx.length ? `<div class="ctx-badges">${ctx.map(([e, t]) => `<span class="badge">${e} ${t}</span>`).join("")}</div>` : ""}
+    ${photos.length ? `<button class="run-cover" data-i="0" style="background-image:url('${mediaUrl(photos[0])}')" aria-label="Open photo">
+        <span class="run-cover-text">${head}</span>${photos.length > 1 ? `<span class="run-cover-count">${photos.length} photos</span>` : ""}</button>
+      ${photoHtml}` : `<div class="run-head"><div>${head}</div></div>`}
+    ${r.description ? `<p class="run-desc">${escapeHtml(r.description)}</p>` : ""}
+    ${ctx.length ? `<div class="ctx-badges">${ctx.map(([, t]) => `<span class="badge">${t}</span>`).join("")}</div>` : ""}
     <div class="run-primary">
       ${stat(`${r.distance_mi.toFixed(2)}<span class="unit">mi</span>`, "distance")}
       ${stat(fmtDur(r.moving_s), "moving time")}
@@ -1157,7 +1194,6 @@ async function renderRun(id) {
     ${beHtml ? `<div class="be-grid">${beHtml}</div>` : ""}
     ${formClimbHtml}
     ${zoneBarHtml(st)}
-    ${photoHtml}
     <div class="route-head"><div class="pr-controls" id="route-color" style="margin:0"></div><div class="route-legend" id="route-legend"></div></div>
     <div id="detail-map" class="detail-map"></div>
     <div id="detail-streams"></div>
@@ -1167,7 +1203,7 @@ async function renderRun(id) {
   $("#run-prev").onclick = () => stepRun(-1);
   $("#run-next").onclick = () => stepRun(1);
   $("#run-compare").onclick = () => go(`#pick/${id}`, true);
-  $("#modal-body").querySelectorAll(".detail-photos img").forEach((img) =>
+  $("#modal-body").querySelectorAll(".filmstrip img, .run-cover").forEach((img) =>
     (img.onclick = () => openLightbox(photoSet, +img.dataset.i)));
 
   // Map, with a route-coloring picker and a marker that follows chart hovers.
@@ -1183,7 +1219,7 @@ async function renderRun(id) {
     routeLayer = L.layerGroup().addTo(detailMap);
     const col = state.routeColor !== "plain" && track ? colorTrack(track, state.routeColor) : null;
     $("#route-legend").innerHTML = col ? col.legend : "";
-    if (!col) { L.polyline(routeLL, { color: "#fc5200", weight: 4 }).addTo(routeLayer); return; }
+    if (!col) { L.polyline(routeLL, { color: ACC(), weight: 4 }).addTo(routeLayer); return; }
     // Merge consecutive same-color points into one polyline (far fewer layers).
     let cur = null, run = [];
     track.forEach((p, i) => {
@@ -1208,8 +1244,8 @@ async function renderRun(id) {
       addBasemap(detailMap);
       detailMap.fitBounds(L.latLngBounds(ll), { padding: [20, 20] });
       drawRoute();
-      L.circleMarker(ll[0], { radius: 5, color: "#45c08a", fillOpacity: 1 }).addTo(detailMap);
-      hoverMarker = L.circleMarker(ll[0], { radius: 7, color: "#0b0d11", weight: 2, fillColor: "#ffd23f", fillOpacity: 1 });
+      L.circleMarker(ll[0], { radius: 5, color: PAPER(), weight: 2, fillColor: TYPE_COLORS[r.type] || INK(), fillOpacity: 1 }).addTo(detailMap);
+      hoverMarker = L.circleMarker(ll[0], { radius: 7, color: PAPER(), weight: 2.5, fillColor: INK(), fillOpacity: 1 });
     } else if (document.getElementById("detail-map")) {
       $("#detail-map").innerHTML = `<div class="muted" style="padding:40px;text-align:center">No GPS track</div>`;
     }
@@ -1230,15 +1266,17 @@ async function renderRun(id) {
   const x = st.dist_mi || st.t;
   const xt = st.dist_mi ? "distance (mi)" : "time (s)";
   const traces = [];
-  if (st.pace_s) traces.push({ key: "pace", y: st.pace_s, color: "#fc5200", title: "Pace", pace: true });
-  if (st.hr) traces.push({ key: "hr", y: st.hr, color: "#45c08a", title: "Heart rate" });
-  if (st.elev_ft) traces.push({ key: "elev", y: st.elev_ft, color: "#9b6bff", title: "Elevation", fill: true });
+  // Pace is "you" (orange); heart rate in ink; elevation as an ink-3 wash.
+  if (st.pace_s) traces.push({ key: "pace", y: st.pace_s, color: ACC(), title: "Pace", pace: true });
+  if (st.hr) traces.push({ key: "hr", y: st.hr, color: INK(), title: "Heart rate" });
+  if (st.elev_ft) traces.push({ key: "elev", y: st.elev_ft, color: INK3(), title: "Elevation", fill: true });
   $("#detail-streams").innerHTML = traces.map((t) => `<div class="card" style="margin:10px 0"><h2 style="font-size:14px">${t.title}</h2><div id="ds-${t.key}" style="height:180px"></div></div>`).join("");
   traces.forEach((t) => {
+    const yv = t.pace ? rolling(t.y, 5) : t.y;   // GPS pace is jittery; smooth it lightly for the eye
     plot(`ds-${t.key}`, [{
-      type: "scatter", mode: "lines", x, y: t.y, line: { color: t.color, width: 2 }, connectgaps: true,
+      type: "scatter", mode: "lines", x, y: yv, line: { color: t.color, width: 2 }, connectgaps: true,
       fill: t.fill ? "tozeroy" : undefined, fillcolor: t.fill ? t.color + "22" : undefined,
-      customdata: t.pace ? t.y.map(fmtPace) : undefined,
+      customdata: t.pace ? yv.map(fmtPace) : undefined,
       hovertemplate: t.pace ? "%{customdata}/mi<extra></extra>" : t.key === "hr" ? "%{y:.0f} bpm<extra></extra>" : "%{y:.0f} ft<extra></extra>",
     }], { margin: { l: 50, r: 16, t: 6, b: 30 }, xaxis: { title: xt, gridcolor: GRID },
         yaxis: t.pace ? paceAxis(t.y) : { gridcolor: GRID }, height: 180, hovermode: "x" }).then(() => {
@@ -1339,9 +1377,9 @@ function buildHeatmap() {
 
   const fit = (b) => setTimeout(() => { map.invalidateSize(); map.fitBounds(b, { padding: [30, 30] }); }, 80);
   const regions = state.summary.regions || [];
-  const buttons = [{ label: `All (${all.length})`, bounds: L.featureGroup(all).getBounds() }]
+  const buttons = [{ label: `Everywhere <span class="muted">${all.length}</span>`, bounds: L.featureGroup(all).getBounds() }]
     .concat(regions.slice(0, 9).map((rg, i) => ({
-      label: `${i === 0 ? "🏠 " : "✈️ "}${rg.name.split(",")[0]} (${rg.count})`,
+      label: `${rg.name.split(",")[0]}${i === 0 ? ' <span class="muted">home</span>' : ""} <span class="muted">${rg.count}</span>`,
       // default view uses the trimmed "core" bounds so it sits tight on the city
       bounds: L.latLngBounds(rg.core || rg.bounds),
     })));
@@ -1371,7 +1409,7 @@ function buildHeatmap() {
         const frac = (i + 0.5) / ps.length;               // spread along the route
         const c = route[Math.floor(frac * (route.length - 1))];
         const thumb = mediaUrl(p.file);
-        const icon = L.divIcon({ className: "", html: `<img src="${thumb}" style="width:34px;height:34px;border-radius:6px;border:2px solid #fc5200;object-fit:cover">`, iconSize: [34, 34] });
+        const icon = L.divIcon({ className: "", html: `<img src="${thumb}" class="photo-pin" alt="">`, iconSize: [34, 34] });
         L.marker([c[1], c[0]], { icon }).on("click", () => openLightbox(ps, i)).addTo(photoLayer);
       });
     });
@@ -1381,7 +1419,7 @@ function buildHeatmap() {
 
   // Repeated-segments overlay. Dims the orange heatmap and draws each detected
   // corridor colored by its EF trend; click one to open its trend panel.
-  const TREND_COLOR = { improving: "#45c08a", declining: "#ec5fa6", flat: "#7f8a99" };
+  const TREND_COLOR = { improving: css("--good"), declining: css("--bad"), flat: INK3() };
   let segLayer = null;
   $("#toggle-segments").onclick = () => {
     const btn = $("#toggle-segments");
@@ -1414,7 +1452,7 @@ function buildHeatmap() {
   // captured instead of panning). After a stroke the map hands control back so you can pan
   // to inspect; "New segment" re-arms. Routes are never hidden — matches are highlighted
   // once the stroke is measured.
-  const DRAW_TREND = { improving: "#45c08a", declining: "#ec5fa6", flat: "#8b94a3" };
+  const DRAW_TREND = { improving: css("--good"), declining: css("--bad"), flat: INK3() };
   const drawBtn = $("#toggle-draw");
   const drawCtl = $("#draw-controls");
   const widthInput = $("#draw-width");
@@ -1824,7 +1862,7 @@ function aggregateDrawn(raw, lengthMi, dirLabel, directional) {
 // colored by run type (click a dot to open that run). If the segment was also run
 // the other way, a direction toggle flips between the two (grade differs, so they
 // trend separately).
-const SEG_TREND = { improving: ["▲ improving", "#45c08a"], declining: ["▼ declining", "#ec5fa6"], flat: ["▬ flat", "#8b94a3"] };
+const SEG_TREND = { improving: ["▲ improving", "var(--good)"], declining: ["▼ declining", "var(--bad)"], flat: ["▬ flat", "var(--muted)"] };
 
 function showSegmentPanel(seg) {
   const panel = $("#segment-panel");
@@ -1847,7 +1885,7 @@ function showSegmentPanel(seg) {
       <div><h3>Pace</h3><div id="seg-pace" style="height:160px"></div></div>
       <div><h3>Heart rate</h3><div id="seg-hr" style="height:160px"></div></div>
     </div>
-    <p class="hint">Dots colored by run type. Click any dot to open that run.</p>
+    <p class="hint">Each dot is one pass; the line is the trend. Click a dot to open that run.</p>
   </div>`;
   $("#seg-close").onclick = () => { panel.innerHTML = ""; };
 
@@ -1872,9 +1910,7 @@ function showSegmentPanel(seg) {
     const x = efs.map((e) => e.date);
     const customdata = efs.map((e) => e.id);
     const marker = () => ({
-      size: 9, color: efs.map((e) => TYPE_COLORS[e.type] || "#888"),
-      symbol: efs.map((e) => TYPE_SYMBOLS[e.type] || "circle"),
-      line: { width: 1, color: "#11151c" },
+      size: 9, color: INK3(), line: { width: 2, color: PAPER() },
     });
     const dots = (y, fmt) => ({
       type: "scatter", mode: "markers", x, y, marker: marker(), customdata,
@@ -1884,7 +1920,7 @@ function showSegmentPanel(seg) {
     const efy = efs.map((e) => e.ef);
     plot("seg-ef", [
       dots(efy, (e) => `EF ${e.ef != null ? e.ef.toFixed(4) : "—"}`),
-      { type: "scatter", mode: "lines", x, y: rolling(efy, 5), line: { color: "#ffd23f", width: 2 }, hoverinfo: "skip", showlegend: false },
+      { type: "scatter", mode: "lines", x, y: rolling(efy, 5), line: trendLine(ACC()), hoverinfo: "skip", showlegend: false },
     ], { margin: { l: 56, r: 16, t: 8, b: 34 }, xaxis: { gridcolor: GRID },
          yaxis: { title: "EF (speed ÷ HR)", gridcolor: GRID }, height: 210 }, true);
 
