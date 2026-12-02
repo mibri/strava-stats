@@ -43,13 +43,10 @@
     </div>
     <div class="nav-wrap">
       <nav id="tabs">
-        <button class="tab active" data-tab="home">Home</button>
-        <button class="tab" data-tab="training">Training</button>
-        <button class="tab" data-tab="trends">Trends</button>
+        <button class="tab active" data-tab="today">Today</button>
+        <button class="tab" data-tab="fitness">Fitness</button>
         <button class="tab" data-tab="records">Records</button>
-        <button class="tab" data-tab="years">Years</button>
         <button class="tab" data-tab="runs">Runs</button>
-        <button class="tab" data-tab="map">Map</button>
       </nav>
     </div>
     <div class="hdr-actions">
@@ -64,42 +61,11 @@
   </header>
 
   <main>
-    <!-- HOME (rendered by home.js) -->
-    <section id="home" class="panel active">
-      <div class="home-head" id="home-head"></div>
-      <div class="card" id="home-week"></div>
-      <div class="home-grid">
-        <div class="card" id="home-recent"></div>
-        <div class="home-side">
-          <div class="card" id="glance"></div>
-          <div class="card" id="home-form"></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><div><h2>Weekly mileage</h2><p class="hint">Miles per week with your 4-week average<span id="home-mi-plan"></span>.</p></div>
-          <div class="pr-controls" id="home-mi-range"></div></div>
-        <div id="overview-mileage" class="chart wipe" style="height:280px"></div>
-      </div>
-      <div class="card">
-        <div class="card-head">
-          <div><h2>Training calendar</h2>
-          <p class="hint" id="cal-hint">Daily miles — click a day to open the run.</p></div>
-          <div class="pr-controls" id="cal-metric"></div>
-        </div>
-        <div id="calendar"></div>
-      </div>
-      <div class="card" id="photos-card">
-        <h2>From the road</h2>
-        <p class="hint">Click a photo to open the run.</p>
-        <div id="photo-strip" class="photo-strip"></div>
-      </div>
-    </section>
+    <!-- TODAY (rendered by today.js): the block, this week, how you're doing -->
+    <section id="today" class="panel active"></section>
 
-    <!-- TRAINING (rendered by block.js) -->
-    <section id="training" class="panel"></section>
-
-    <!-- TRENDS -->
-    <section id="trends" class="panel">
+    <!-- FITNESS (charts in app.js, takeaways in takeaways.js) -->
+    <section id="fitness" class="panel">
       <div class="timeframe-bar">
         <div class="pr-controls" id="timeframe-controls"></div>
         <input type="date" id="tf-start" aria-label="start date" />
@@ -125,6 +91,12 @@
         <div class="sec-head"><h3>Speed</h3><p>Race predictions from your fitness, and how your paces are moving.</p></div>
         <div class="card"><h2>Race times<span class="info" data-tip="Orange = your actual best efforts. Green = your potential — what you could run at each distance. It converts your fastest nearby efforts to this distance (Riegel, personalized to your endurance curve) and keeps the best, using only efforts within 4× the distance so the marathon comes from your long runs. Dashed = your training block's goal, when the distance matches.">i</span></h2><p class="hint">Your bests vs. predicted — pick a distance.</p><p class="takeaway" data-for="chart-races"></p><div class="pr-controls" id="race-controls"></div><div id="chart-races" class="chart"></div></div>
         <div class="card"><h2>Pace by run type</h2><p class="hint">Pace over time, split by run type.</p><p class="takeaway" data-for="chart-pace"></p><div class="chart-controls" id="pace-controls"></div><div id="chart-pace" class="chart"></div></div>
+        <div class="card">
+        <h2>Pace curve<span class="info" data-tip="For each distance, the fastest pace you've held for that long inside any run. The curve's shape is your speed–endurance profile: a flat curve means you hold pace well as distance grows. Compare windows to see where you've gained or lost fitness.">i</span></h2>
+        <p class="hint">Best pace you've held at each distance — compare time windows.</p><p class="takeaway" data-for="chart-pacecurve"></p>
+        <div class="chart-controls" id="pacecurve-controls"></div>
+        <div id="chart-pacecurve" class="chart"></div>
+      </div>
       </section>
       <section class="t-sec" id="t-form">
         <div class="sec-head"><h3>Form &amp; conditions</h3><p>Running mechanics and the weather's toll.</p></div>
@@ -137,83 +109,99 @@
       </section>
     </section>
 
-    <!-- RECORDS -->
+    <!-- RECORDS (insights.js): bests, moments, years -->
     <section id="records" class="panel">
-      <div class="card career">
-        <h2>Career</h2>
-        <p class="hint" id="career-span"></p>
-        <div id="hero" class="stat-grid career-grid"></div>
-        <div id="funfacts" class="fun-grid"></div>
+      <div class="timeframe-bar rec-bar">
+        <span class="rec-title">Records</span>
+        <span class="tf-spacer"></span>
+        <nav class="sec-nav" aria-label="Sections">
+          <a href="#r-bests" data-sec="r-bests">Bests</a><a href="#r-moments" data-sec="r-moments">Moments</a><a href="#r-years" data-sec="r-years">Years</a>
+        </nav>
       </div>
+      <section class="t-sec" id="r-bests">
+        <div class="sec-head"><h3>Bests</h3><p id="career-span"></p></div>
+        <div class="card career">
+          <div id="hero" class="stat-grid career-grid"></div>
+          <div id="funfacts"></div>
+        </div>
+        <div class="card">
+          <h2>Fastest at every distance</h2>
+          <p class="hint">From the best stretch of any run, not just races. Click a row to open that run.</p>
+          <div id="trophies"></div>
+        </div>
+        <div class="card">
+          <h2>Streaks</h2>
+          <div id="streaks" class="stat-grid streak-grid"></div>
+        </div>
+      </section>
+      <section class="t-sec" id="r-moments">
+        <div class="sec-head"><h3>Moments</h3><p>Breakthroughs, extremes, and the shape of your running.</p></div>
+        <div class="card">
+          <h2>Personal bests over time</h2>
+          <p class="hint" id="pr-count">Every time you lowered a best.</p>
+          <div id="chart-prtimeline" class="chart"></div>
+        </div>
+        <div class="card">
+          <h2>Superlatives</h2>
+          <p class="hint">The extremes. Click one to open the run.</p>
+          <div id="superlatives" class="sup-grid"></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h2>How far you run</h2>
+            <p class="hint">Runs by distance.</p>
+            <div id="chart-disthist" class="chart wipe" style="height:260px"></div>
+          </div>
+          <div class="card">
+            <h2>How fast at each distance</h2>
+            <p class="hint">Every run; workouts and races in color.</p>
+            <div id="chart-pacedist" class="chart" style="height:260px"></div>
+          </div>
+        </div>
+      </section>
+      <section class="t-sec" id="r-years">
+        <div class="sec-head"><h3>Years</h3><p>Every season side by side.</p></div>
       <div class="card">
-        <h2>Bests</h2>
-        <p class="hint">Your fastest time at every distance — pulled from the best stretch of any run, not just races. Click one to open that run.</p>
-        <div id="trophies" class="trophy-grid"></div>
-      </div>
-      <div id="streaks" class="stat-grid streak-grid"></div>
-      <div class="card">
-        <h2>Pace curve<span class="info" data-tip="For each distance, the fastest pace you've held for that long inside any run. The curve's shape is your speed–endurance profile: a flat curve means you hold pace well as distance grows. Compare windows to see where you've gained or lost fitness.">i</span></h2>
-        <p class="hint">Best pace you've held at each distance — compare time windows.</p>
-        <div class="chart-controls" id="pacecurve-controls"></div>
-        <div id="chart-pacecurve" class="chart"></div>
-      </div>
-      <div class="card">
-        <h2>PR moments</h2>
-        <p class="hint" id="pr-count">Every time you lowered a best.</p>
-        <div id="chart-prtimeline" class="chart"></div>
-      </div>
-      <div class="card">
-        <h2>Superlatives</h2>
-        <p class="hint">The extremes. Click one to open the run.</p>
-        <div id="superlatives" class="sup-grid"></div>
-      </div>
-      <div class="card">
-        <h2>Distance mix</h2>
-        <p class="hint">How long your runs are, stacked by run type.</p>
-        <div id="chart-disthist" class="chart wipe"></div>
-      </div>
-      <div class="card">
-        <h2>Pace vs. distance</h2>
-        <p class="hint">Every run by how far and how fast.</p>
-        <div id="chart-pacedist" class="chart"></div>
-      </div>
+          <div class="card-head">
+            <div><h2>Year over year</h2>
+            <p class="hint">Running total through each year, all on one Jan–Dec axis.</p></div>
+            <div class="pr-controls" id="yoy-controls"></div>
+          </div>
+          <p class="headline" id="yoy-headline"></p>
+          <div id="chart-yoy" class="chart"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Year in review</h2><p class="hint" id="year-vs"></p></div>
+            <div class="pr-controls" id="year-controls"></div>
+          </div>
+          <div id="year-tiles" class="stat-grid year-tiles"></div>
+          <div class="year-body">
+            <div id="year-story" class="year-story"></div>
+            <div id="chart-year-types" class="chart year-donut"></div>
+          </div>
+          <h3 class="sub-h">Miles by month</h3>
+          <div id="chart-year-months" class="chart wipe" style="height:260px"></div>
+          <h3 class="sub-h">When you ran</h3>
+          <div id="chart-year-punch" class="chart" style="height:260px"></div>
+        </div>
+        <div class="card">
+          <h2>Month by month</h2>
+          <p class="hint">Miles in every month you've logged.</p>
+          <div id="chart-monthgrid" class="chart" style="height:200px"></div>
+        </div>
+      </section>
     </section>
 
-    <!-- YEARS -->
-    <section id="years" class="panel">
-      <div class="card">
-        <div class="card-head">
-          <div><h2>Year over year</h2>
-          <p class="hint">Running total through each year, all on one Jan–Dec axis.</p></div>
-          <div class="pr-controls" id="yoy-controls"></div>
-        </div>
-        <p class="headline" id="yoy-headline"></p>
-        <div id="chart-yoy" class="chart"></div>
-      </div>
-      <div class="card">
-        <div class="card-head">
-          <div><h2>Year in review</h2><p class="hint" id="year-vs"></p></div>
-          <div class="pr-controls" id="year-controls"></div>
-        </div>
-        <div id="year-tiles" class="stat-grid year-tiles"></div>
-        <div class="year-body">
-          <div id="year-story" class="year-story"></div>
-          <div id="chart-year-types" class="chart year-donut"></div>
-        </div>
-        <h3 class="sub-h">Miles by month</h3>
-        <div id="chart-year-months" class="chart wipe" style="height:260px"></div>
-        <h3 class="sub-h">When you ran</h3>
-        <div id="chart-year-punch" class="chart" style="height:260px"></div>
-      </div>
-      <div class="card">
-        <h2>Month by month</h2>
-        <p class="hint">Miles in every month you've logged.</p>
-        <div id="chart-monthgrid" class="chart" style="height:200px"></div>
-      </div>
-    </section>
-
-    <!-- RUNS -->
+    <!-- RUNS: three lenses on the same runs — list, calendar, map -->
     <section id="runs" class="panel">
+      <div class="runs-bar">
+        <div class="pr-controls runs-views" id="runs-views" role="tablist" aria-label="View">
+          <button data-v="list" class="active">List</button><button data-v="calendar">Calendar</button><button data-v="map">Map</button>
+        </div>
+        <span class="runs-bar-note muted" id="runs-bar-note"></span>
+      </div>
+      <div class="runs-view" data-view="list">
       <div class="card">
         <div class="runs-toolbar">
           <input id="run-search" type="search" placeholder="Search name / notes…" />
@@ -241,16 +229,24 @@
           </table>
         </div>
       </div>
-    </section>
-
-    <!-- MAP -->
-    <section id="map" class="panel">
+          </div>
+      <div class="runs-view hidden" data-view="calendar">
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Training calendar</h2>
+          <p class="hint" id="cal-hint">Daily miles — click a day to open the run.</p></div>
+          <div class="pr-controls" id="cal-metric"></div>
+        </div>
+        <div id="calendar"></div>
+      </div>
+      </div>
+      <div class="runs-view hidden" data-view="map">
       <div class="card map-card">
         <div class="map-layout">
           <aside class="map-side">
             <div class="map-side-head">
-              <h2>Everywhere I've run</h2>
-              <p class="hint">All <span id="route-count"></span> GPS routes. Click a route to open the run.</p>
+              <h2>Everywhere you've run</h2>
+              <p class="hint"><span id="route-count"></span> GPS routes.</p>
             </div>
             <div class="side-group">
               <span class="side-label">Location</span>
@@ -299,6 +295,7 @@
           <div id="segment-panel" class="map-results"></div>
         </div>
       </div>
+          </div>
     </section>
   </main>
 
@@ -333,7 +330,8 @@
       <button class="modal-close" id="help-close" aria-label="Close">✕</button>
       <h2>Keyboard shortcuts</h2>
       <table class="keys"><tbody>
-        <tr><td><kbd>1</kbd>–<kbd>7</kbd></td><td>Switch tab</td></tr>
+        <tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Switch tab</td></tr>
+        <tr><td><kbd>m</kbd></td><td>Map</td></tr>
         <tr><td><kbd><span class="mod-key">Ctrl</span></kbd> <kbd>K</kbd> or <kbd>/</kbd></td><td>Search runs, tabs and actions</td></tr>
         <tr><td><kbd>t</kbd></td><td>Toggle light / dark</td></tr>
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>In a run: previous / next run</td></tr>
@@ -394,7 +392,8 @@
   <script src="compare.js"></script>
   <script src="training.js"></script>
   <script src="block.js"></script>
-  <script src="home.js"></script>
+  <script src="glyphs.js"></script>
+  <script src="today.js"></script>
   <script src="takeaways.js"></script>
   <script src="palette.js"></script>
   <script src="app.js"></script>

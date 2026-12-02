@@ -159,7 +159,7 @@ async function boot() {
   state.coachPlan = SAMPLE ? null : await fetch("../coach/plan.json", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
-  renderHome();
+  renderToday();
   setupTimeframe();
   renderProgression();
   renderRuns();
@@ -184,15 +184,15 @@ const revealedPanels = new Set();
 function setupChartReveals() {
   if (reduceMotion()) return;
   document.querySelectorAll(".chart").forEach((c) => c.classList.add("chart-pending"));
-  // Reveal the panel active at load (home) once its hidden state has actually painted.
-  requestAnimationFrame(() => requestAnimationFrame(() => revealPanelCharts("home")));
+  // Reveal the panel active at load (today) once its hidden state has actually painted.
+  requestAnimationFrame(() => requestAnimationFrame(() => revealPanelCharts("today")));
 }
 
 function revealPanelCharts(panelId) {
   if (reduceMotion()) return;
   const charts = document.querySelectorAll(`#${panelId} .chart`);
   if (!charts.length) return;
-  if (panelId !== "home") {
+  if (panelId !== "today") {
     if (revealedPanels.has(panelId)) return;
     revealedPanels.add(panelId);
     charts.forEach((el) => {
@@ -226,10 +226,12 @@ function showSampleBanner() {
 // Every view has a URL: #<tab>, #run/<id>, #compare/<idA>/<idB>. Tabs push history so
 // Back walks through them; the run/compare modal is a history entry of its own, so Back
 // closes it (and the ✕ button is just "Back" when we opened it).
-const TABS = ["home", "training", "trends", "records", "years", "runs", "map"];
-const TAB_ALIASES = { overview: "home", progression: "trends" };          // old links keep working
+// Four tabs, one question each (docs/DESIGN.md). Old links keep working via aliases.
+const TABS = ["today", "fitness", "records", "runs"];
+const TAB_ALIASES = { overview: "today", home: "today", training: "today", trends: "fitness", progression: "fitness", years: "records" };
+const RUNS_VIEWS = ["list", "calendar", "map"];
 let mapBuilt = false, modalPushed = false;
-const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "home";
+const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "today";
 
 function activateTab(id) {
   const btn = document.querySelector(`.tab[data-tab="${id}"]`);
@@ -240,19 +242,11 @@ function activateTab(id) {
   if (btn.scrollIntoView) btn.scrollIntoView({ block: "nearest", inline: "nearest" });   // phones: tab strip scrolls
   moveInk();
   enterPanel($(`#${id}`));
-  if (id === "map") {
-    if (!mapBuilt) { buildHeatmap(); mapBuilt = true; }
-    // Returning to an already-built map: the container was display:none, so Leaflet's
-    // cached size is stale. Recompute it immediately (the throttled window-resize path
-    // is what left the map blank for a beat).
-    else if (state.heatmap) state.heatmap.invalidateSize();
-  }
   // Records / Years render on first visit, once their panel has real width.
   drawCmpBar();
   if (staleTheme.has(id)) { staleTheme.delete(id); rerenderPanel(id); }
-  if (id === "training" && !trainingBuilt) renderTraining();
   if (id === "records") renderRecords();
-  if (id === "years") renderYears();
+  if (id === "runs") setRunsView(state.runsView || "list", true);
   revealPanelCharts(id);
   window.dispatchEvent(new Event("resize"));
 }
@@ -263,15 +257,39 @@ function go(hash, replace = false) {
   else location.hash = hash;                    // → hashchange → route()
 }
 
+// Runs has three lenses on the same runs. Each has a URL (#runs, #runs/calendar, #runs/map).
+function setRunsView(v, fromTab) {
+  if (!RUNS_VIEWS.includes(v)) v = "list";
+  state.runsView = v;
+  document.querySelectorAll("#runs .runs-view").forEach((el) => el.classList.toggle("hidden", el.dataset.view !== v));
+  document.querySelectorAll("#runs-views button").forEach((b) => b.classList.toggle("active", b.dataset.v === v));
+  $("#runs").classList.toggle("view-map", v === "map");
+  const note = $("#runs-bar-note");
+  if (note) note.textContent = v === "list" ? "" : v === "calendar" ? "Every day you ran, shaded by how much. Click a day to open its run." : `${(state.routes && state.routes.features.length) || 0} routes. Click one to open the run.`;
+  if (v === "map") {
+    if (!mapBuilt) { buildHeatmap(); mapBuilt = true; }
+    else if (state.heatmap) state.heatmap.invalidateSize();   // container was hidden: Leaflet's size is stale
+  }
+  if (v === "calendar" && !state.calBuilt) { state.calBuilt = true; setupCalendarMetric(); }
+  drawCmpBar();
+  if (!fromTab) window.dispatchEvent(new Event("resize"));
+}
+
 function route() {
-  const [kind, a, b] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const [kind0, a, b] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const kind = kind0 === "map" ? "runs" : kind0;
+  if (kind0 === "map" || (kind === "runs" && RUNS_VIEWS.includes(a))) state.runsView = kind0 === "map" ? "map" : a;
+  else if (kind === "runs") state.runsView = "list";
   if (kind === "run" && a) return renderRun(a);
   if (kind === "compare" && a && b) return renderCompare(a, b);
   if (kind === "pick" && a) { showModal(); return renderComparePicker(a); }
   hideModal();
   modalPushed = false;
   const tab = TAB_ALIASES[kind] || kind;
-  if (TABS.includes(tab)) activateTab(tab);
+  if (TABS.includes(tab)) {
+    if (tab === "runs" && currentTab() === "runs") setRunsView(state.runsView);
+    activateTab(tab);
+  }
 }
 
 // The active tab sits on a sliding "ink" pill. It glides between tabs; on first paint and
@@ -308,7 +326,8 @@ function setupTabs() {
   });
   // Clicking the logo/wordmark returns to the Overview tab.
   const brand = $("#brand-home");
-  const goHome = () => document.querySelector('.tab[data-tab="home"]').click();
+  const goHome = () => document.querySelector('.tab[data-tab="today"]').click();
+  document.querySelectorAll("#runs-views button").forEach((b) => (b.onclick = () => go(b.dataset.v === "list" ? "#runs" : `#runs/${b.dataset.v}`)));
   if (brand) { brand.onclick = goHome; brand.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } }; }
 }
 
@@ -319,11 +338,10 @@ function setupTabs() {
 // out of the toggle button.
 const staleTheme = new Set();
 function rerenderPanel(id) {
-  if (id === "home") renderHome(true);
-  else if (id === "trends") renderProgression();
-  else if (id === "training" && trainingBuilt) renderTraining();
-  else if (id === "records" && recordsBuilt) { recordsBuilt = false; renderRecords(); }
-  else if (id === "years" && yearsBuilt) { yearsBuilt = false; renderYears(); }
+  if (id === "today") renderToday(true);
+  else if (id === "fitness") renderProgression();
+  else if (id === "records" && recordsBuilt) { recordsBuilt = false; yearsBuilt = false; renderRecords(); }
+  else if (id === "runs") { drawRows(); if (state.calBuilt) renderCalendar(); }
 }
 function rethemeAll() {
   readTheme();
@@ -387,7 +405,8 @@ function setupShortcuts() {
     }
     if (modalOpen && state.openRunId && e.key === "c") return go(`#pick/${state.openRunId}`, true);
     if (modalOpen) return;
-    if (/^[1-7]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
+    if (/^[1-4]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
+    if (e.key === "m") return go("#runs/map");
     if (e.key === "t") return window.toggleTheme && window.toggleTheme();
   });
 }
@@ -660,6 +679,10 @@ function renderProgression() {
 
   renderTakeaways(pts, w, fit);
   setupSectionNav();
+  if (!state.paceCurveBuilt) {   // the pace curve has its own windows, independent of the timeframe
+    state.paceCurveBuilt = true;
+    setupPaceCurve(state.effortRecs || (state.effortRecs = Analytics.effortsByRun(state.points, state.summary.pr_progression)));
+  }
 }
 
 function drawEF(id, pts, key, ytitle) {
@@ -852,7 +875,7 @@ function renderRuns() {
 
 function drawCmpBar() {
   const bar = $("#cmp-bar");
-  const on = $("#runs-table").classList.contains("compare-mode") && currentTab() === "runs";
+  const on = $("#runs-table").classList.contains("compare-mode") && currentTab() === "runs" && (state.runsView || "list") === "list";
   if (!on) { bar.classList.add("hidden"); return; }
   const sel = state.cmpSel.map((id) => state.runs.find((r) => r.id === id)).filter(Boolean);
   const label = (r) => `${escapeHtml(r.name)} <span class="muted">${r.date.slice(0, 10)}</span>`;

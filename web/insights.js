@@ -83,31 +83,47 @@ function renderRecords() {
   renderCareer();
   renderTrophies(recs);
   renderStreaks();
-  setupPaceCurve(recs);
   renderPrTimeline(recs);
   renderSuperlatives();
   renderDistanceMix();
   renderPaceDistance();
+  renderYears();
+  setupSectionNav();
 }
 
+/* Career: lifetime figures (counted up the first time) and one sentence of perspective. */
+function renderCareer() {
+  const t = state.summary.totals;
+  const stats = [
+    { target: t.miles, d: 0, unit: "mi", lbl: "Total distance" },
+    { target: t.runs, d: 0, unit: "", lbl: "Runs" },
+    { target: t.hours, d: 0, unit: "h", lbl: "Time on feet" },
+    { target: t.elev_ft, d: 0, unit: "ft", lbl: "Climbed" },
+  ];
+  $("#hero").innerHTML = stats.map((x) => `<div class="stat"><div class="val"></div><div class="lbl">${x.lbl}</div></div>`).join("");
+  $("#hero").querySelectorAll(".stat .val").forEach((el, i) => countUp(el, stats[i].target, stats[i].d, stats[i].unit));
+  $("#funfacts").innerHTML = `<p class="career-line">That's <b>${num(t.miles / 26.219, 1)} marathons</b>, <b>${t.earth_pct}%</b> of the way around the Earth, and <b>${t.elev_everest}×</b> the height of Everest.</p>`;
+  $("#career-span").textContent = `Since ${fmtDate(t.first)}.`;
+}
+
+/* Bests as a split sheet: one row per distance, the all-time time set large, this year's
+   best beside it (or "this year" when the record itself is from this year). */
 function renderTrophies(recs) {
   const A = Analytics;
   const all = A.paceCurve(recs);
   const yr = anchorDate().slice(0, 4);
   const thisYear = Object.fromEntries(A.paceCurve(recs, `${yr}-01-01`).map((p) => [p.label, p]));
   if (!all.length) { $("#trophies").innerHTML = `<p class="muted">No best efforts yet — they come from GPS tracks.</p>`; return; }
-  $("#trophies").innerHTML = all.map((p) => {
-    const ty = thisYear[p.label];
-    const sameAsAll = ty && ty.id === p.id;
-    return `<button class="trophy" data-id="${p.id}" title="Open the run">
-      <span class="trophy-dist">${p.label}</span>
-      <span class="trophy-time">${fmtDur(p.s)}</span>
-      <span class="trophy-pace">${fmtPace(p.pace_s)}/mi</span>
-      <span class="trophy-date">${fmtDate(p.date)}</span>
-      <span class="trophy-yr">${ty ? (sameAsAll ? `★ set in ${yr}` : `${yr} best ${fmtDur(ty.s)}`) : `no ${yr} effort`}</span>
-    </button>`;
-  }).join("");
-  $("#trophies").querySelectorAll(".trophy").forEach((b) => (b.onclick = () => openRun(b.dataset.id)));
+  $("#trophies").innerHTML = `<div class="table-wrap"><table class="bests">
+    <thead><tr><th>Distance</th><th class="num">Best</th><th class="num">Pace</th><th>Set</th><th class="num">${yr}</th></tr></thead>
+    <tbody>${all.map((p) => {
+      const ty = thisYear[p.label], same = ty && ty.id === p.id;
+      return `<tr data-id="${p.id}" title="Open the run">
+        <td class="b-dist">${p.label}</td><td class="num b-time">${fmtDur(p.s)}</td><td class="num">${fmtPace(p.pace_s)}<span class="muted">/mi</span></td>
+        <td class="muted">${fmtDate(p.date)}</td>
+        <td class="num">${ty ? (same ? `<span class="tone accent">set this year</span>` : fmtDur(ty.s)) : `<span class="muted">—</span>`}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+  $("#trophies").querySelectorAll("tr[data-id]").forEach((tr) => (tr.onclick = () => openRun(tr.dataset.id)));
 }
 
 function renderStreaks() {

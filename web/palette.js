@@ -6,7 +6,7 @@
 (function () {
   const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
   const DOWS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-  const TAB_LABEL = { home: "Home", training: "Training", trends: "Trends", records: "Records", years: "Years", runs: "Runs", map: "Map" };
+  const TAB_LABEL = { today: "Today", fitness: "Fitness", records: "Records", runs: "Runs" };
   let items = [], sel = 0, index = null;
 
   const el = () => document.getElementById("palette");
@@ -26,7 +26,7 @@
     const A = [];
     A.push({ kind: "Action", icon: "◐", label: `Switch to ${document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light"} mode`, keys: "t",
       run: () => window.toggleTheme && window.toggleTheme() });
-    A.push({ kind: "Action", icon: "→", label: BlockStore.get() ? "Edit training block" : "Set up a training block", run: () => { go("#training"); setTimeout(openBlockDialog, 50); } });
+    A.push({ kind: "Action", icon: "→", label: BlockStore.get() ? "Edit training block" : "Set up a training block", run: () => { go("#today"); setTimeout(openBlockDialog, 50); } });
     A.push({ kind: "Action", icon: "⇄", label: "Compare two runs", run: () => { go("#runs"); setTimeout(() => { if (!$("#runs-table").classList.contains("compare-mode")) $("#cmp-toggle").click(); }, 50); } });
     if (window.Basemap) Basemap.STYLES.forEach(([k, l]) => { if (k !== Basemap.style) A.push({ kind: "Action", icon: "◫", label: `Map style: ${l}`, run: () => { Basemap.set(k); go("#map"); } }); });
     A.push({ kind: "Action", icon: "↻", label: "Import a different export", run: () => { location.href = "import.html"; } });
@@ -38,7 +38,9 @@
     if (!index) buildIndex();
     const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
     const out = [];
-    const tabs = TABS.map((t, i) => ({ kind: "Go to", icon: String(i + 1), label: TAB_LABEL[t] || t, keys: String(i + 1), run: () => go(`#${t}`) }));
+    const tabs = TABS.map((t, i) => ({ kind: "Go to", icon: String(i + 1), label: TAB_LABEL[t] || t, keys: String(i + 1), run: () => go(`#${t}`) }))
+      .concat([{ kind: "Go to", icon: "◫", label: "Map", keys: "m", run: () => go("#runs/map") },
+        { kind: "Go to", icon: "▦", label: "Calendar", run: () => go("#runs/calendar") }]);
     const acts = actions();
     const match = (s) => toks.every((t) => s.toLowerCase().includes(t));
     if (!toks.length) {
@@ -75,7 +77,7 @@
       if (it.r) {
         const r = it.r;
         return `${head}<button class="pal-item${i === sel ? " sel" : ""}" data-i="${i}" role="option" aria-selected="${i === sel}">
-          <span class="pal-dot" style="background:${TYPE_COLORS[r.type] || "#888"}"></span>
+          <span class="pal-glyph">${Glyph.svg(r, 28)}</span>
           <span class="pal-main"><b>${escapeHtml(r.name)}</b><span class="muted">${fmtDate(r.date)} · ${r.type}${r.description ? ` · ${escapeHtml(r.description.slice(0, 50))}` : ""}</span></span>
           <span class="pal-num">${num(r.distance_mi, 1)} mi<small>${fmtPace(r.pace_s)}/mi</small></span></button>`;
       }
