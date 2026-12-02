@@ -6,24 +6,32 @@
   <title>Strava Stats</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <script>
-    // Apply the saved theme before paint (no flash); expose the toggle.
+    // Theme before first paint (no flash): your saved choice, else the OS setting.
+    // app.js swaps it live (window.setTheme); before that loads, fall back to a reload.
     (function () {
-      if ((localStorage.getItem("theme") || "dark") === "light")
-        document.documentElement.setAttribute("data-theme", "light");
-      window.toggleTheme = function () {
-        var next = (localStorage.getItem("theme") || "dark") === "light" ? "dark" : "light";
-        localStorage.setItem("theme", next);
-        location.reload();
+      var saved = null;
+      try { saved = localStorage.getItem("theme"); } catch (e) {}
+      var light = saved ? saved === "light" : !!(window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches);
+      if (light) document.documentElement.setAttribute("data-theme", "light");
+      window.toggleTheme = function (ev) {
+        var next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+        if (window.setTheme) return window.setTheme(next, ev);
+        try { localStorage.setItem("theme", next); } catch (e) {}
+        if (next === "light") document.documentElement.setAttribute("data-theme", "light");
+        else document.documentElement.removeAttribute("data-theme");
       };
     })();
   </script>
   <link rel="preconnect" href="https://cdn.plot.ly" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header>
-    <div class="brand" id="brand-home" role="button" tabindex="0" title="Back to overview">
+    <div class="brand" id="brand-home" role="button" tabindex="0" title="Home">
       <span class="mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M3 17c3.5 0 3.5-7 7-7s3.5 5 6 5 4-9 4-9" stroke="currentColor"
@@ -35,27 +43,40 @@
     </div>
     <div class="nav-wrap">
       <nav id="tabs">
-        <button class="tab active" data-tab="overview">Overview</button>
-        <button class="tab" data-tab="progression">Progression</button>
+        <button class="tab active" data-tab="home">Home</button>
+        <button class="tab" data-tab="training">Training</button>
+        <button class="tab" data-tab="trends">Trends</button>
         <button class="tab" data-tab="records">Records</button>
         <button class="tab" data-tab="years">Years</button>
         <button class="tab" data-tab="runs">Runs</button>
         <button class="tab" data-tab="map">Map</button>
       </nav>
-      <button class="hdr-btn icon theme-toggle" type="button" onclick="toggleTheme()" title="Toggle light / dark" aria-label="Toggle light or dark mode"><span class="ic-sun">☀</span><span class="ic-moon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="currentColor"/></svg></span></button>
+      <button class="hdr-btn search-btn" type="button" id="search-btn" title="Search runs and commands" aria-label="Search runs and commands">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span class="search-lbl">Search</span><kbd><span class="mod-key">Ctrl</span>K</kbd>
+      </button>
+      <button class="hdr-btn icon theme-toggle" type="button" onclick="toggleTheme(event)" title="Toggle light / dark" aria-label="Toggle light or dark mode"><span class="ic-sun">☀</span><span class="ic-moon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="currentColor"/></svg></span></button>
       <button class="hdr-btn icon" type="button" id="help-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
       <a class="hdr-btn" href="import.html" title="Import a different export or clear data">↻ Import</a>
     </div>
   </header>
 
   <main>
-    <!-- OVERVIEW -->
-    <section id="overview" class="panel active">
-      <div id="hero" class="stat-grid"></div>
-      <div class="card" id="glance"></div>
+    <!-- HOME (rendered by home.js) -->
+    <section id="home" class="panel active">
+      <div class="home-head" id="home-head"></div>
+      <div class="card" id="home-week"></div>
+      <div class="home-grid">
+        <div class="card" id="home-recent"></div>
+        <div class="home-side">
+          <div class="card" id="glance"></div>
+          <div class="card" id="home-form"></div>
+        </div>
+      </div>
       <div class="card">
-        <h2>Mileage by week</h2>
-        <div id="overview-mileage" class="chart wipe"></div>
+        <div class="card-head"><div><h2>Weekly mileage</h2><p class="hint">Miles per week with your 4-week average<span id="home-mi-plan"></span>.</p></div>
+          <div class="pr-controls" id="home-mi-range"></div></div>
+        <div id="overview-mileage" class="chart wipe" style="height:280px"></div>
       </div>
       <div class="card">
         <div class="card-head">
@@ -65,46 +86,63 @@
         </div>
         <div id="calendar"></div>
       </div>
-      <div class="card">
-        <h2>For fun</h2>
-        <div id="funfacts" class="fun-grid"></div>
-      </div>
       <div class="card" id="photos-card">
-        <h2>📷 From the road</h2>
+        <h2>From the road</h2>
         <p class="hint">Click a photo to open the run.</p>
         <div id="photo-strip" class="photo-strip"></div>
       </div>
     </section>
 
-    <!-- PROGRESSION -->
-    <section id="progression" class="panel">
+    <!-- TRAINING (rendered by block.js) -->
+    <section id="training" class="panel"></section>
+
+    <!-- TRENDS -->
+    <section id="trends" class="panel">
       <div class="timeframe-bar">
-        <span class="tf-label">Timeframe</span>
         <div class="pr-controls" id="timeframe-controls"></div>
-        <span class="tf-label">or</span>
         <input type="date" id="tf-start" aria-label="start date" />
         <span class="tf-label">→</span>
         <input type="date" id="tf-end" aria-label="end date" />
         <span class="tf-spacer"></span>
-        <span class="hint" style="margin:0">Click any dot to open that run.</span>
+        <nav class="sec-nav" id="sec-nav" aria-label="Sections">
+          <a href="#t-volume" data-sec="t-volume">Volume</a><a href="#t-eff" data-sec="t-eff">Efficiency</a><a href="#t-speed" data-sec="t-speed">Speed</a><a href="#t-form" data-sec="t-form">Form</a><a href="#t-habits" data-sec="t-habits">Habits</a>
+        </nav>
       </div>
-      <div class="card"><h2>Weekly volume</h2><p class="hint">Miles per week, with a 4-week average.</p><div id="chart-volume" class="chart wipe"></div></div>
-      <div class="card"><h2>Fitness, fatigue &amp; form<span class="info" data-tip="Fitness (CTL) = 42-day average of daily training load. Fatigue (ATL) = 7-day average. Form (TSB) = Fitness − Fatigue: positive means fresh, strongly negative means a heavy load block.">i</span></h2><p class="hint">Fitness, fatigue and form over time.</p><div id="chart-fitness" class="chart"></div></div>
-      <div class="card"><h2>Training-load balance<span class="info" data-tip="Acute-to-chronic workload ratio: the last 7 days of load divided by the prior 28-day weekly average. 0.8–1.3 (green band) is balanced; above ~1.5 (red) is a sharp spike in load.">i</span></h2><p class="hint">Recent load vs. your norm.</p><div id="chart-acwr" class="chart"></div></div>
-      <div class="card"><h2>Aerobic efficiency<span class="info" data-tip="Speed divided by average heart rate on easy and long runs. A rising trend means you're covering ground faster at the same heart rate.">i</span></h2><p class="hint">Pace per heartbeat on easy runs.</p><div id="chart-ef" class="chart"></div></div>
-      <div class="card"><h2>Hill fitness<span class="info" data-tip="Grade-adjusted speed divided by heart rate, on runs with notable climbing. A rising trend means you're climbing more efficiently at the same effort.">i</span></h2><p class="hint">Climbing efficiency on hilly runs.</p><div id="chart-hill" class="chart"></div></div>
-      <div class="card"><h2>Pace by run type</h2><p class="hint">Pace over time, split by run type.</p><div class="chart-controls" id="pace-controls"></div><div id="chart-pace" class="chart"></div></div>
-      <div class="card"><h2>Aerobic durability<span class="info" data-tip="Aerobic decoupling (Pa:HR): how much your heart-rate-to-pace ratio drifts between the first and second half of a long run. Lower is better — under ~5% indicates strong endurance.">i</span></h2><p class="hint">Heart-rate drift on long runs.</p><div id="chart-decoup" class="chart"></div></div>
-      <div class="card"><h2>Cadence</h2><p class="hint">Steps per minute over time.</p><div id="chart-cadence" class="chart"></div></div>
-      <div class="card"><h2>Heat &amp; pace</h2><p class="hint">Easy-run pace vs. temperature.</p><div id="chart-temp" class="chart"></div></div>
-      <div class="card"><h2>Race times<span class="info" data-tip="Orange = your actual best efforts. Green = your potential — what you could run at each distance. It converts your fastest nearby efforts to this distance (Riegel, personalized to your endurance curve) and keeps the best, using only efforts within 4× the distance so the marathon comes from your long runs. It sits at your PB where that distance is your strength and beats it where another distance implies headroom — never slower than a time you've run. Yellow dashed = goal.">i</span></h2><p class="hint">Your bests vs. predicted — pick a distance.</p><div class="pr-controls" id="race-controls"></div><div id="chart-races" class="chart"></div></div>
-      <div class="card"><h2>When you run</h2><p class="hint">Runs by day of week and time of day.</p><div class="dual-chart"><div id="chart-dow" class="chart half wipe"></div><div id="chart-hour" class="chart half wipe"></div></div></div>
-      <div class="card"><h2>Heart-rate zones<span class="info" data-tip="Each run's time is bucketed by its average heart rate as a percent of estimated max: Z1 under 60%, Z2 60–70%, Z3 70–80%, Z4 80–90%, Z5 90%+.">i</span></h2><p class="hint">Time spent in each zone.</p><div id="chart-zones" class="chart wipe"></div></div>
-      <div class="card"><h2>Easy / hard balance</h2><p class="hint">Share of runs by type.</p><div id="chart-balance" class="chart"></div></div>
+      <section class="t-sec" id="t-volume">
+        <div class="sec-head"><h3>Volume &amp; load</h3><p>How much you're running, and whether the load is building sensibly.</p></div>
+        <div class="card"><h2>Weekly volume</h2><p class="hint">Miles per week, with a 4-week average.</p><p class="takeaway" data-for="chart-volume"></p><div id="chart-volume" class="chart wipe"></div></div>
+        <div class="card"><h2>Fitness, fatigue &amp; form<span class="info" data-tip="Fitness (CTL) = 42-day average of daily training load. Fatigue (ATL) = 7-day average. Form (TSB) = Fitness − Fatigue: positive means fresh, strongly negative means a heavy load block.">i</span></h2><p class="hint">Fitness, fatigue and form over time.</p><p class="takeaway" data-for="chart-fitness"></p><div id="chart-fitness" class="chart"></div></div>
+        <div class="card"><h2>Training-load balance<span class="info" data-tip="Acute-to-chronic workload ratio: the last 7 days of load divided by the prior 28-day weekly average. 0.8–1.3 (green band) is balanced; above ~1.5 (red) is a sharp spike in load.">i</span></h2><p class="hint">Recent load vs. your norm.</p><p class="takeaway" data-for="chart-acwr"></p><div id="chart-acwr" class="chart" style="height:260px"></div></div>
+      </section>
+      <section class="t-sec" id="t-eff">
+        <div class="sec-head"><h3>Efficiency</h3><p>Your aerobic engine: more speed for the same heart rate means you're getting fitter.</p></div>
+        <div class="card"><h2>Aerobic efficiency<span class="info" data-tip="Speed divided by average heart rate on easy and long runs. A rising trend means you're covering ground faster at the same heart rate.">i</span></h2><p class="hint">Pace per heartbeat on easy runs.</p><p class="takeaway" data-for="chart-ef"></p><div id="chart-ef" class="chart"></div></div>
+        <div class="grid-2"><div class="card"><h2>Hill fitness<span class="info" data-tip="Grade-adjusted speed divided by heart rate, on runs with notable climbing. A rising trend means you're climbing more efficiently at the same effort.">i</span></h2><p class="hint">Climbing efficiency on hilly runs.</p><p class="takeaway" data-for="chart-hill"></p><div id="chart-hill" class="chart" style="height:280px"></div></div><div class="card"><h2>Aerobic durability<span class="info" data-tip="Aerobic decoupling (Pa:HR): how much your heart-rate-to-pace ratio drifts between the first and second half of a long run. Lower is better — under ~5% indicates strong endurance.">i</span></h2><p class="hint">Heart-rate drift on long runs.</p><p class="takeaway" data-for="chart-decoup"></p><div id="chart-decoup" class="chart" style="height:280px"></div></div></div>
+      </section>
+      <section class="t-sec" id="t-speed">
+        <div class="sec-head"><h3>Speed</h3><p>Race predictions from your fitness, and how your paces are moving.</p></div>
+        <div class="card"><h2>Race times<span class="info" data-tip="Orange = your actual best efforts. Green = your potential — what you could run at each distance. It converts your fastest nearby efforts to this distance (Riegel, personalized to your endurance curve) and keeps the best, using only efforts within 4× the distance so the marathon comes from your long runs. Dashed = your training block's goal, when the distance matches.">i</span></h2><p class="hint">Your bests vs. predicted — pick a distance.</p><p class="takeaway" data-for="chart-races"></p><div class="pr-controls" id="race-controls"></div><div id="chart-races" class="chart"></div></div>
+        <div class="card"><h2>Pace by run type</h2><p class="hint">Pace over time, split by run type.</p><p class="takeaway" data-for="chart-pace"></p><div class="chart-controls" id="pace-controls"></div><div id="chart-pace" class="chart"></div></div>
+      </section>
+      <section class="t-sec" id="t-form">
+        <div class="sec-head"><h3>Form &amp; conditions</h3><p>Running mechanics and the weather's toll.</p></div>
+        <div class="grid-2"><div class="card"><h2>Cadence</h2><p class="hint">Steps per minute over time.</p><p class="takeaway" data-for="chart-cadence"></p><div id="chart-cadence" class="chart" style="height:280px"></div></div><div class="card"><h2>Heat &amp; pace</h2><p class="hint">Pace vs. temperature, by run type.</p><p class="takeaway" data-for="chart-temp"></p><div id="chart-temp" class="chart" style="height:280px"></div></div></div>
+      </section>
+      <section class="t-sec" id="t-habits">
+        <div class="sec-head"><h3>Habits</h3><p>When you run, how hard, and the mix.</p></div>
+        <div class="card"><h2>When you run</h2><p class="hint">Runs by day of week and time of day.</p><p class="takeaway" data-for="chart-dow"></p><div class="dual-chart"><div id="chart-dow" class="chart half wipe"></div><div id="chart-hour" class="chart half wipe"></div></div></div>
+        <div class="grid-2"><div class="card"><h2>Heart-rate zones<span class="info" data-tip="Each run's time is bucketed by its average heart rate as a percent of estimated max: Z1 under 60%, Z2 60–70%, Z3 70–80%, Z4 80–90%, Z5 90%+.">i</span></h2><p class="hint">Time spent in each zone.</p><p class="takeaway" data-for="chart-zones"></p><div id="chart-zones" class="chart wipe" style="height:260px"></div></div><div class="card"><h2>Easy / hard balance</h2><p class="hint">Share of runs by type.</p><p class="takeaway" data-for="chart-balance"></p><div id="chart-balance" class="chart" style="height:260px"></div></div></div>
+      </section>
     </section>
 
     <!-- RECORDS -->
     <section id="records" class="panel">
+      <div class="card career">
+        <h2>Career</h2>
+        <p class="hint" id="career-span"></p>
+        <div id="hero" class="stat-grid career-grid"></div>
+        <div id="funfacts" class="fun-grid"></div>
+      </div>
       <div class="card">
         <h2>🏆 Trophy case</h2>
         <p class="hint">Your fastest time at every distance — pulled from the best stretch of any run, not just races. Click one to open that run.</p>
@@ -242,6 +280,10 @@
               </div>
             </div>
             <div class="side-group">
+              <span class="side-label">Map style</span>
+              <div class="style-seg" id="basemap-style" role="group" aria-label="Map style"></div>
+            </div>
+            <div class="side-group">
               <span class="side-label">Overlays</span>
               <div class="overlay-list">
                 <button id="toggle-photos" class="toggle" aria-pressed="false">📷 Photos</button>
@@ -267,6 +309,19 @@
     <div class="lb-cap" id="lb-cap"></div>
   </div>
 
+  <!-- COMMAND PALETTE (palette.js) -->
+  <div id="palette" class="palette hidden" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="pal-box">
+      <div class="pal-input">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="pal-q" type="text" placeholder="Search runs, tabs, actions…  try “long nov” or “10 mi”" autocomplete="off" spellcheck="false" aria-controls="pal-list" />
+        <kbd>esc</kbd>
+      </div>
+      <div id="pal-list" class="pal-list" role="listbox"></div>
+      <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
+    </div>
+  </div>
+
   <!-- COMPARE SELECTION BAR (runs table compare mode) -->
   <div id="cmp-bar" class="cmp-bar hidden" role="status"></div>
 
@@ -276,8 +331,8 @@
       <button class="modal-close" id="help-close" aria-label="Close">✕</button>
       <h2>Keyboard shortcuts</h2>
       <table class="keys"><tbody>
-        <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>Switch tab</td></tr>
-        <tr><td><kbd>/</kbd></td><td>Search runs</td></tr>
+        <tr><td><kbd>1</kbd>–<kbd>7</kbd></td><td>Switch tab</td></tr>
+        <tr><td><kbd><span class="mod-key">Ctrl</span></kbd> <kbd>K</kbd> or <kbd>/</kbd></td><td>Search runs, tabs and actions</td></tr>
         <tr><td><kbd>t</kbd></td><td>Toggle light / dark</td></tr>
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>In a run: previous / next run</td></tr>
         <tr><td><kbd>c</kbd></td><td>In a run: compare with…</td></tr>
@@ -288,20 +343,58 @@
     </div>
   </div>
 
+  <!-- TRAINING BLOCK SETTINGS -->
+  <div id="block-dlg" class="modal hidden" role="dialog" aria-modal="true" aria-label="Training block">
+    <form class="modal-box form-box" id="block-form" autocomplete="off">
+      <button type="button" class="modal-close" id="block-close" aria-label="Close">✕</button>
+      <h2>Training block</h2>
+      <p class="sub">Your goal race. Weekly targets, paces and readiness all follow from it. Saved in this browser.</p>
+      <label class="field"><span>Race name <em>optional</em></span><input type="text" name="name" placeholder="e.g. Spring Half" /></label>
+      <div class="field"><span>Distance</span><div class="pr-controls" id="bf-dist" style="margin:0"></div></div>
+      <div class="field-row">
+        <label class="field"><span>Race date</span><input type="date" name="date" required /></label>
+        <label class="field"><span>Goal time <em id="bf-goal-hint">h:mm:ss</em></span><input type="text" name="goal" placeholder="1:45:00" /></label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span>Block starts</span><input type="date" name="start" /></label>
+        <label class="field"><span>Easy HR ceiling <em>bpm</em></span><input type="number" name="hrCeil" min="80" max="200" /></label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span>Weekly miles now</span><input type="number" name="startMiles" min="1" max="200" step="0.5" /></label>
+        <label class="field"><span>Peak week <em>miles</em></span><input type="number" name="peakMiles" min="1" max="200" step="0.5" /></label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="link danger" id="bf-remove">Remove block</button>
+        <span class="grow"></span>
+        <button type="button" class="nav-btn" id="bf-cancel">Cancel</button>
+        <button type="submit" class="btn-primary">Save block</button>
+      </div>
+    </form>
+  </div>
+
   <!-- RUN DETAIL MODAL -->
-  <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Run details">
+  <div id="modal" class="modal sheet hidden" role="dialog" aria-modal="true" aria-label="Run details">
     <div class="modal-box" id="modal-box">
-      <button id="modal-close" class="modal-close" aria-label="Close">✕</button>
-      <div id="modal-body"></div>
+      <div class="sheet-bar">
+        <div id="sheet-actions" class="sheet-actions"></div>
+        <button id="modal-close" class="modal-close" aria-label="Close (Esc)" title="Close (Esc)">✕</button>
+      </div>
+      <div id="modal-body" class="sheet-body"></div>
     </div>
   </div>
 
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="basemap.js"></script>
   <script src="build/store.js"></script>
   <script src="analytics.js"></script>
   <script src="insights.js"></script>
   <script src="compare.js"></script>
+  <script src="training.js"></script>
+  <script src="block.js"></script>
+  <script src="home.js"></script>
+  <script src="takeaways.js"></script>
+  <script src="palette.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

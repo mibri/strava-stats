@@ -36,7 +36,7 @@ function anchorDate() {
   return Analytics.dayNum(t) - Analytics.dayNum(last) > 45 ? last : t;
 }
 
-/* =================== Overview: at a glance =================== */
+/* =================== Home: at a glance =================== */
 function renderGlance() {
   const el = $("#glance");
   if (!el) return;
@@ -81,6 +81,7 @@ function renderRecords() {
   const A = Analytics;
   const recs = A.effortsByRun(state.points, state.summary.pr_progression);
   state.effortRecs = recs;
+  renderCareer();
   renderTrophies(recs);
   renderStreaks();
   setupPaceCurve(recs);

@@ -17,30 +17,18 @@ const TYPE_ORDER = ["easy", "long", "workout", "recovery", "race"];
 // Theme-aware chart/map colors, read from the active CSS variables (set by the theme
 // before this script runs), so charts and tiles match light or dark mode.
 const css = (v, fb) => (getComputedStyle(document.documentElement).getPropertyValue(v).trim() || fb);
-const GRID = css("--grid", "#2a313c");
-const HOVER_BG = css("--hover-bg", "#1f242d");
-const HOVER_FG = css("--hover-fg", "#e7ecf3");
-const HOVER_BORDER = css("--hover-border", "#3a424f");
-const MAP_TILES = css("--map-tiles", "dark_all");
-// Basemap. CARTO's raster tiles (the dark/light gray style) need a free API key since
-// Aug 2026 — without one every tile is stamped "API KEY REQUIRED". Get a key at
-// https://carto.com/basemaps/apikey and put it in CARTO_KEY (or, per browser,
-// localStorage.setItem("cartoKey", "…")). With no key we fall back to keyless
-// OpenStreetMap tiles, desaturated (and inverted in dark mode) by CSS to fit the theme.
-const CARTO_KEY = "";
-function addBasemap(map) {
-  let key = CARTO_KEY;
-  try { key = localStorage.getItem("cartoKey") || key; } catch (e) { /* storage blocked */ }
-  map.getContainer().classList.toggle("osm-tiles", !key);
-  if (map.attributionControl) map.attributionControl.setPrefix(false);
-  if (key) {
-    return L.tileLayer(`https://{s}.basemaps.cartocdn.com/${MAP_TILES}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(key)}`,
-      { maxZoom: 19, attribution: "© OpenStreetMap contributors © CARTO" }).addTo(map);
-  }
-  return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+// `let`, not `const`: switching light/dark re-reads them (readTheme) and re-renders.
+let GRID = css("--grid", "#2a313c");
+let HOVER_BG = css("--hover-bg", "#1f242d");
+let HOVER_FG = css("--hover-fg", "#e7ecf3");
+let HOVER_BORDER = css("--hover-border", "#3a424f");
+// Basemaps (keyless vector tiles + raster fallbacks) live in basemap.js → addBasemap(map).
+const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "Inter, -apple-system, Segoe UI, Roboto, sans-serif", size: 11.5 };
+function readTheme() {
+  GRID = css("--grid", GRID); HOVER_BG = css("--hover-bg", HOVER_BG);
+  HOVER_FG = css("--hover-fg", HOVER_FG); HOVER_BORDER = css("--hover-border", HOVER_BORDER);
+  PLOT_FONT.color = css("--muted", PLOT_FONT.color);
 }
-const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "-apple-system, Segoe UI, Roboto, sans-serif" };
 
 const state = { runs: [], summary: null, routes: null, points: [],
   sortKey: "date", sortDir: -1, timeframe: "all", dateById: {} };
@@ -84,16 +72,25 @@ function paceAxis(values) {
   return { range: [end, start], tickvals, ticktext, gridcolor: GRID, zeroline: false };
 }
 
+// Shared chart look: hairline grid, no axis lines, small muted ticks, compact titles,
+// rounded bars, and a hover card that matches the page surfaces.
+const AXIS = () => ({ gridcolor: GRID, zeroline: false, showline: false, ticks: "", tickfont: { size: 11 },
+  title: { font: { size: 11, color: PLOT_FONT.color } }, automargin: true });
+const axisWith = (o = {}) => {
+  const a = { ...AXIS(), ...o };
+  if (typeof o.title === "string") a.title = { text: o.title, font: { size: 11, color: PLOT_FONT.color } };
+  return a;
+};
 const baseLayout = (over = {}) => ({
   paper_bgcolor: "transparent", plot_bgcolor: "transparent",
   font: PLOT_FONT, margin: { l: 56, r: 24, t: 16, b: 40 },
-  xaxis: { gridcolor: GRID, zeroline: false, ...(over.xaxis || {}) },
-  yaxis: { gridcolor: GRID, zeroline: false, ...(over.yaxis || {}) },
   legend: { orientation: "h", y: 1.12, font: { size: 11 } },
-  hovermode: "closest",
+  hovermode: "closest", barcornerradius: 3,
   hoverlabel: { bgcolor: HOVER_BG, bordercolor: HOVER_BORDER,
     font: { family: PLOT_FONT.family, color: HOVER_FG, size: 12 }, align: "left" },
   ...over,
+  xaxis: axisWith(over.xaxis), yaxis: axisWith(over.yaxis),
+  ...(over.yaxis2 ? { yaxis2: { ...axisWith(over.yaxis2), showgrid: false } } : {}),
 });
 const CONFIG = { displayModeBar: false, responsive: true };
 
@@ -153,8 +150,11 @@ async function boot() {
     } catch (e) { /* photos are optional */ }
   }
   runs.forEach((r) => { const d = r.date.slice(0, 10); if (!state.dateById[d]) state.dateById[d] = r.id; });
+  // Local mode: a training plan the coach wrote (coach/plan.json, gitignored). Optional.
+  state.coachPlan = SAMPLE ? null : await fetch("../coach/plan.json", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
-  renderOverview();
+  renderHome();
   setupTimeframe();
   renderProgression();
   renderRuns();
@@ -165,6 +165,8 @@ async function boot() {
   window.addEventListener("hashchange", route);
   route();
   document.body.dataset.ready = "1";      // lets tests (and you) know boot finished
+  // Warm the vector-map library in the background so maps open with tiles ready.
+  (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => window.Basemap && Basemap.preload());
 }
 
 // Charts start hidden (`chart-pending`, applied before the first paint so there's no
@@ -177,15 +179,15 @@ const revealedPanels = new Set();
 function setupChartReveals() {
   if (reduceMotion()) return;
   document.querySelectorAll(".chart").forEach((c) => c.classList.add("chart-pending"));
-  // Reveal the panel active at load (overview) once its hidden state has actually painted.
-  requestAnimationFrame(() => requestAnimationFrame(() => revealPanelCharts("overview")));
+  // Reveal the panel active at load (home) once its hidden state has actually painted.
+  requestAnimationFrame(() => requestAnimationFrame(() => revealPanelCharts("home")));
 }
 
 function revealPanelCharts(panelId) {
   if (reduceMotion()) return;
   const charts = document.querySelectorAll(`#${panelId} .chart`);
   if (!charts.length) return;
-  if (panelId !== "overview") {
+  if (panelId !== "home") {
     if (revealedPanels.has(panelId)) return;
     revealedPanels.add(panelId);
     charts.forEach((el) => {
@@ -219,9 +221,10 @@ function showSampleBanner() {
 // Every view has a URL: #<tab>, #run/<id>, #compare/<idA>/<idB>. Tabs push history so
 // Back walks through them; the run/compare modal is a history entry of its own, so Back
 // closes it (and the ✕ button is just "Back" when we opened it).
-const TABS = ["overview", "progression", "records", "years", "runs", "map"];
+const TABS = ["home", "training", "trends", "records", "years", "runs", "map"];
+const TAB_ALIASES = { overview: "home", progression: "trends" };          // old links keep working
 let mapBuilt = false, modalPushed = false;
-const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "overview";
+const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "home";
 
 function activateTab(id) {
   const btn = document.querySelector(`.tab[data-tab="${id}"]`);
@@ -230,7 +233,8 @@ function activateTab(id) {
   document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
   btn.classList.add("active");
   if (btn.scrollIntoView) btn.scrollIntoView({ block: "nearest", inline: "nearest" });   // phones: tab strip scrolls
-  $(`#${id}`).classList.add("active");
+  moveInk();
+  enterPanel($(`#${id}`));
   if (id === "map") {
     if (!mapBuilt) { buildHeatmap(); mapBuilt = true; }
     // Returning to an already-built map: the container was display:none, so Leaflet's
@@ -240,6 +244,8 @@ function activateTab(id) {
   }
   // Records / Years render on first visit, once their panel has real width.
   drawCmpBar();
+  if (staleTheme.has(id)) { staleTheme.delete(id); rerenderPanel(id); }
+  if (id === "training" && !trainingBuilt) renderTraining();
   if (id === "records") renderRecords();
   if (id === "years") renderYears();
   revealPanelCharts(id);
@@ -259,17 +265,96 @@ function route() {
   if (kind === "pick" && a) { showModal(); return renderComparePicker(a); }
   hideModal();
   modalPushed = false;
-  if (TABS.includes(kind)) activateTab(kind);
+  const tab = TAB_ALIASES[kind] || kind;
+  if (TABS.includes(tab)) activateTab(tab);
+}
+
+// The active tab sits on a sliding "ink" pill. It glides between tabs; on first paint and
+// on resize it jumps (no animation) so it never visibly chases the layout.
+function moveInk(instant) {
+  const nav = $("#tabs"), btn = nav && nav.querySelector(".tab.active");
+  let ink = nav && nav.querySelector(".tab-ink");
+  if (!nav || !btn) return;
+  if (!ink) { ink = document.createElement("span"); ink.className = "tab-ink no-anim"; nav.prepend(ink); instant = true; }
+  if (instant) ink.classList.add("no-anim");
+  ink.style.width = `${btn.offsetWidth}px`;
+  ink.style.transform = `translateX(${btn.offsetLeft}px)`;
+  if (instant) requestAnimationFrame(() => requestAnimationFrame(() => ink.classList.remove("no-anim")));
+}
+
+// Cards rise in, lightly staggered, each time a tab is shown.
+function enterPanel(panel) {
+  panel.classList.add("active");
+  if (reduceMotion()) return;
+  [...panel.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 8)));
+  panel.classList.remove("entering");
+  void panel.offsetWidth;
+  panel.classList.add("entering");
+  clearTimeout(panel._enterT);
+  panel._enterT = setTimeout(() => panel.classList.remove("entering"), 1000);
 }
 
 function setupTabs() {
+  moveInk(true);
+  window.addEventListener("resize", () => moveInk(true));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveInk(true));
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.onclick = () => { if (!btn.classList.contains("active")) go(`#${btn.dataset.tab}`); };
   });
   // Clicking the logo/wordmark returns to the Overview tab.
   const brand = $("#brand-home");
-  const goHome = () => document.querySelector('.tab[data-tab="overview"]').click();
+  const goHome = () => document.querySelector('.tab[data-tab="home"]').click();
   if (brand) { brand.onclick = goHome; brand.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } }; }
+}
+
+/* ---------- light / dark, live ---------- */
+// The toggle swaps the theme in place: tokens flip, the visible tab's charts re-render
+// with the new colors (other tabs re-render when next shown), maps swap basemap style.
+// Where the View Transitions API exists the new theme is revealed as a circle growing
+// out of the toggle button.
+const staleTheme = new Set();
+function rerenderPanel(id) {
+  if (id === "home") renderHome(true);
+  else if (id === "trends") renderProgression();
+  else if (id === "training" && trainingBuilt) renderTraining();
+  else if (id === "records" && recordsBuilt) { recordsBuilt = false; renderRecords(); }
+  else if (id === "years" && yearsBuilt) { yearsBuilt = false; renderYears(); }
+}
+function rethemeAll() {
+  readTheme();
+  const cur = currentTab();
+  TABS.forEach((id) => { if (id !== cur) staleTheme.add(id); });
+  rerenderPanel(cur);
+  if (!$("#modal").classList.contains("hidden")) route();
+  if (window.Basemap) Basemap.refreshTheme();
+  // Plotly draws synchronously; give it a tick before the new frame is captured. (Not
+  // requestAnimationFrame: rendering is paused inside a view-transition update, so a rAF
+  // would stall the transition until the browser's timeout.)
+  return new Promise((ok) => setTimeout(ok, 20));
+}
+function setTheme(next, ev, fromOS) {
+  const root = document.documentElement;
+  if (!fromOS) try { localStorage.setItem("theme", next); } catch (e) { /* storage blocked */ }
+  const apply = () => {
+    if (next === "light") root.setAttribute("data-theme", "light"); else root.removeAttribute("data-theme");
+    return state.summary ? rethemeAll() : null;
+  };
+  const from = (ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect ? ev.currentTarget : document.querySelector(".theme-toggle"));
+  if (!document.startViewTransition || reduceMotion() || !from) { apply(); return; }
+  const r = from.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const t = document.startViewTransition(apply);
+  t.ready.then(() => root.animate(
+    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
+    { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+}
+window.setTheme = setTheme;
+// Follow the OS setting until the user picks a theme themselves.
+if (window.matchMedia) {
+  const mq = matchMedia("(prefers-color-scheme: light)");
+  const onOS = () => { let saved = null; try { saved = localStorage.getItem("theme"); } catch (e) {} if (!saved) setTheme(mq.matches ? "light" : "dark", null, true); };
+  if (mq.addEventListener) mq.addEventListener("change", onOS);
 }
 
 /* ---------- keyboard shortcuts ---------- */
@@ -290,15 +375,14 @@ function setupShortcuts() {
       return;
     }
     if (typing) return;
-    const modalOpen = !$("#modal").classList.contains("hidden");
+    const modalOpen = !$("#modal").classList.contains("hidden") && !$("#modal").classList.contains("closing");
     if (e.key === "?") { e.preventDefault(); return help.classList.contains("hidden") ? openHelp() : closeHelp(); }
     if (modalOpen && state.openRunId && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault(); return stepRun(e.key === "ArrowLeft" ? -1 : 1);
     }
     if (modalOpen && state.openRunId && e.key === "c") return go(`#pick/${state.openRunId}`, true);
     if (modalOpen) return;
-    if (/^[1-6]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
-    if (e.key === "/") { e.preventDefault(); go("#runs"); setTimeout(() => $("#run-search").focus(), 30); return; }
+    if (/^[1-7]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
     if (e.key === "t") return window.toggleTheme && window.toggleTheme();
   });
 }
@@ -338,41 +422,7 @@ function inFrame(dateStr) {
   return d >= cutoff();
 }
 
-/* ---------- overview ---------- */
-function renderOverview() {
-  const t = state.summary.totals;
-  const stats = [
-    { target: t.miles, d: 0, unit: "mi", lbl: "Total distance" },
-    { target: t.runs, d: 0, unit: "", lbl: "Runs logged" },
-    { target: t.hours, d: 0, unit: "h", lbl: "Time on feet" },
-    { target: t.elev_ft, d: 0, unit: "ft", lbl: "Elevation climbed" },
-    { target: t.calories / 1000, d: 1, unit: "k", lbl: "Calories burned" },
-  ];
-  $("#hero").innerHTML = stats.map((s) =>
-    `<div class="stat"><div class="val"></div><div class="lbl">${s.lbl}</div></div>`).join("");
-  $("#hero").querySelectorAll(".stat .val").forEach((el, i) =>
-    countUp(el, stats[i].target, stats[i].d, stats[i].unit));
-
-  const fun = [
-    { e: "🌍", big: `${t.earth_pct}%`, sub: "of the way around the Earth (24,901 mi)" },
-    { e: "🏔️", big: `${t.elev_everest}×`, sub: "the height of Mt. Everest climbed" },
-    { e: "🍔", big: `${num(t.calories / 540)}`, sub: "Big Macs worth of calories torched" },
-    { e: "🔁", big: `${num(t.miles / 26.219, 1)}`, sub: "marathons of total distance" },
-  ];
-  $("#funfacts").innerHTML = fun.map((f) =>
-    `<div class="fun"><span class="emoji">${f.e}</span><div><div class="big">${f.big}</div><div class="sub">${f.sub}</div></div></div>`).join("");
-
-  const w = state.summary.weekly;
-  plot("overview-mileage", [{
-    type: "bar", x: w.map((d) => d.x), y: w.map((d) => d.miles),
-    marker: { color: "#fc5200" }, hovertemplate: "%{x}<br>%{y:.1f} mi<extra></extra>",
-  }], { yaxis: { title: "miles", gridcolor: GRID } });
-
-  renderGlance();
-  setupCalendarMetric();
-  renderPhotoStrip();
-}
-
+/* ---------- home: calendar + photos (the rest of Home is in home.js) ---------- */
 // The calendar can shade days by miles, time, climb or effort (summed over the day's runs).
 const CAL_METRICS = {
   miles: { label: "Miles", hint: "Daily miles", f: (r) => r.distance_mi || 0, fmt: (v) => `${v.toFixed(1)} mi` },
@@ -416,6 +466,7 @@ function renderCalendar() {
   const years = [...new Set(days.map((d) => d.date.slice(0, 4)))].sort().reverse();
   const dow = ["M", "", "W", "", "F", "", ""];
   const today = new Date();
+  const todayKey = todayStr();
 
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   // Sweep timing: each week-column lights up CAL_COL_STEP after the previous, and each
@@ -431,7 +482,7 @@ function renderCalendar() {
       if (d.getFullYear() != yr || d > today) { cells.push(`<div class="cal-cell future" style="--cal-d:${delay}ms"></div>`); continue; }
       const k = iso(d); const mi = byDate[k] || 0;
       const click = state.dateById[k] ? ` data-id="${state.dateById[k]}"` : "";
-      cells.push(`<div class="cal-cell${mi > 0 ? " has" : ""}"${click} title="${k}: ${M.fmt(mi)}" style="--cal-d:${delay}ms;background:${color(mi)}"></div>`);
+      cells.push(`<div class="cal-cell${mi > 0 ? " has" : ""}${k === todayKey ? " today" : ""}"${click} title="${k}: ${M.fmt(mi)}" style="--cal-d:${delay}ms;background:${color(mi)}"></div>`);
     }
     const ncols = Math.round(cells.length / 7);
     // place each month label at the week-column where its 1st falls
@@ -597,10 +648,13 @@ function renderProgression() {
   pts.forEach((p) => (counts[p.type] = (counts[p.type] || 0) + 1));
   const order = ["easy", "long", "recovery", "workout", "race"].filter((t) => counts[t]);
   Plotly.newPlot("chart-balance", [{
-    type: "pie", hole: 0.6, labels: order, values: order.map((t) => counts[t]),
-    marker: { colors: order.map((t) => TYPE_COLORS[t]) }, textinfo: "label+percent",
+    type: "pie", hole: 0.62, labels: order, values: order.map((t) => counts[t]), sort: false,
+    marker: { colors: order.map((t) => TYPE_COLORS[t]), line: { color: css("--bg-elev", "#121419"), width: 2 } }, textinfo: "label+percent",
     hovertemplate: "%{label}: %{value} runs<extra></extra>",
   }], { ...baseLayout(), margin: { l: 10, r: 10, t: 10, b: 10 }, showlegend: false }, CONFIG);
+
+  renderTakeaways(pts, w, fit);
+  setupSectionNav();
 }
 
 function drawEF(id, pts, key, ytitle) {
@@ -684,14 +738,15 @@ function drawPaceChart() {
 }
 
 const RACE_DISTS = ["1 mi", "5k", "10k", "Half", "Marathon"];
-const RACE_GOALS = { Marathon: 3 * 3600 + 45 * 60 }; // sub-3:45
 let raceDist = null;
 function drawRaces() {
   const prog = state.summary.pr_progression || {};
   const proj = state.summary.projections || {};
   const dists = RACE_DISTS.filter((d) => (prog[d] && prog[d].length) || (proj[d] && proj[d].length));
   if (!dists.length) return;
-  if (!raceDist || !dists.includes(raceDist)) raceDist = dists.includes("Marathon") ? "Marathon" : dists[dists.length - 1];
+  // The goal line and default distance come from your training block, if you have one.
+  const B = typeof currentBlock === "function" ? currentBlock() : null;
+  if (!raceDist || !dists.includes(raceDist)) raceDist = B && dists.includes(B.distance) ? B.distance : dists.includes("Marathon") ? "Marathon" : dists[dists.length - 1];
 
   $("#race-controls").innerHTML = dists.map((d) =>
     `<button class="${d === raceDist ? "active" : ""}" data-d="${d}">${d}</button>`).join("");
@@ -703,7 +758,7 @@ function drawRaces() {
   // projection is a fitness MODEL over time — plot it directly (it rises/falls with
   // fitness), not as a cumulative best, so it doesn't just trace the PBs.
   const projAll = (proj[raceDist] || []).filter((p) => inFrame(p.date)).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const GOAL = RACE_GOALS[raceDist] || null;
+  const GOAL = B && B.goalS && B.distance === raceDist ? B.goalS : null;
 
   const traces = [];
   if (efforts.length) {
@@ -735,6 +790,7 @@ function drawRaces() {
       line: { color: "#ffd23f", width: 2, dash: "dash" }, hoverinfo: "skip" });
   }
   const ticks = []; for (let t = Math.ceil(yLo / 300) * 300; t <= yHi; t += (yHi - yLo > 3600 ? 900 : 300)) ticks.push(t);
+  if (typeof tkRaces === "function" && document.querySelector('.takeaway[data-for="chart-races"]')) tkRaces();
   plot("chart-races", traces, {
     yaxis: { title: "time", range: [yHi, yLo], gridcolor: GRID, tickvals: ticks, ticktext: ticks.map(fmtDur) },
   }, true);
@@ -872,11 +928,29 @@ let detailMap = null;
 const ZONE_COLORS = ["#45c08a", "#4f93ff", "#9b6bff", "#fc5200", "#e24b4a"];
 
 // Modal plumbing shared by the run view, the compare picker and the compare view.
-function showModal() { $("#modal").classList.remove("hidden"); }
+// The modal is a sheet that slides in from the right and slides back out on close.
+let sheetCloseT = null;
+function showModal() {
+  const m = $("#modal");
+  clearTimeout(sheetCloseT);
+  m.classList.remove("hidden", "closing");
+  document.body.classList.add("sheet-open");
+}
 function hideModal() {
-  $("#modal").classList.add("hidden");
-  $("#modal-box").classList.remove("wide");
+  const m = $("#modal");
   state.openRunId = null;
+  if (m.classList.contains("hidden")) return;
+  const done = () => {
+    m.classList.add("hidden"); m.classList.remove("closing");
+    $("#modal-box").classList.remove("wide");
+    $("#sheet-actions").innerHTML = "";
+    document.body.classList.remove("sheet-open");
+    if (detailMap) { detailMap.remove(); detailMap = null; }
+  };
+  if (reduceMotion()) return done();
+  m.classList.add("closing");
+  clearTimeout(sheetCloseT);
+  sheetCloseT = setTimeout(done, 250);
 }
 function closeModal() {
   if (modalPushed) { modalPushed = false; history.back(); }       // we pushed the entry: pop it
@@ -1049,25 +1123,37 @@ async function renderRun(id) {
   const idx = sorted.findIndex((x) => x.id === id);
 
   $("#modal-box").classList.remove("wide");
+  $("#sheet-actions").innerHTML = `
+    <button class="nav-btn icon-btn" id="run-prev" ${idx > 0 ? "" : "disabled"} title="Older run (←)" aria-label="Older run">‹</button>
+    <button class="nav-btn icon-btn" id="run-next" ${idx < sorted.length - 1 ? "" : "disabled"} title="Newer run (→)" aria-label="Newer run">›</button>
+    <span class="sheet-title">${idx + 1} of ${sorted.length}</span>
+    <span class="grow"></span>
+    <button class="nav-btn accent" id="run-compare" title="Compare with another run (c)">⇄ Compare</button>`;
+  const when = (() => {
+    const [d, t] = r.date.split(" ");
+    const dow = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][Analytics.dowOf(d)];
+    return `${dow}, ${fmtDate(d)}${t ? ` · ${t}` : ""}`;
+  })();
+  const sec = [
+    [fmtPace(r.gap_pace_s), "/mi GAP"], [r.cadence ? Math.round(r.cadence) : null, "spm"],
+    [num(r.elev_gain_ft), "ft climb"], [r.max_hr ? Math.round(r.max_hr) : null, "max HR"],
+    [r.rel_effort ? Math.round(r.rel_effort) : null, "effort"], [r.temp_f != null ? `${Math.round(r.temp_f)}°F` : null, ""],
+    [r.elapsed_s && r.moving_s && r.elapsed_s - r.moving_s > 60 ? fmtDur(r.elapsed_s) : null, "elapsed"],
+  ].filter(([v]) => v != null && v !== "—");
   $("#modal-body").innerHTML = `
-    <div class="run-nav">
-      <button class="nav-btn" id="run-prev" ${idx > 0 ? "" : "disabled"} title="Previous run (←)">‹ Older</button>
-      <button class="nav-btn" id="run-next" ${idx < sorted.length - 1 ? "" : "disabled"} title="Next run (→)">Newer ›</button>
-      <button class="nav-btn accent" id="run-compare" title="Compare with another run (c)">⇄ Compare with…</button>
-    </div>
-    <h2>${escapeHtml(r.name)}</h2>
-    <p class="sub">${r.date} · <span class="pill ${r.type}">${r.type}</span>${r.description ? " · " + escapeHtml(r.description) : ""}</p>
+    <div class="run-head"><div>
+      <h2>${escapeHtml(r.name)}</h2>
+      <div class="run-meta"><span class="pill ${r.type}">${r.type}</span><span>${when}</span></div>
+      ${r.description ? `<p class="run-desc">${escapeHtml(r.description)}</p>` : ""}
+    </div></div>
     ${ctx.length ? `<div class="ctx-badges">${ctx.map(([e, t]) => `<span class="badge">${e} ${t}</span>`).join("")}</div>` : ""}
-    <div class="detail-stats">
-      ${stat(r.distance_mi.toFixed(2), "mi")}
-      ${stat(fmtDur(r.moving_s), "moving")}
-      ${stat(fmtPace(r.pace_s), "/mi pace")}
-      ${stat(fmtPace(r.gap_pace_s), "/mi GAP")}
-      ${stat(r.avg_hr ? Math.round(r.avg_hr) : "—", "avg HR")}
-      ${stat(r.cadence ? Math.round(r.cadence) : "—", "cadence")}
-      ${stat(num(r.elev_gain_ft), "ft climb")}
-      ${stat(r.rel_effort ? Math.round(r.rel_effort) : "—", "effort")}
+    <div class="run-primary">
+      ${stat(`${r.distance_mi.toFixed(2)}<span class="unit">mi</span>`, "distance")}
+      ${stat(fmtDur(r.moving_s), "moving time")}
+      ${stat(`${fmtPace(r.pace_s)}<span class="unit">/mi</span>`, "pace")}
+      ${stat(r.avg_hr ? `${Math.round(r.avg_hr)}<span class="unit">bpm</span>` : "—", "avg heart rate")}
     </div>
+    <div class="run-secondary">${sec.map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join("")}</div>
     ${beHtml ? `<div class="be-grid">${beHtml}</div>` : ""}
     ${formClimbHtml}
     ${zoneBarHtml(st)}
@@ -1077,7 +1163,7 @@ async function renderRun(id) {
     <div id="detail-streams"></div>
     <div id="detail-splits"></div>`;
   showModal();
-  $("#modal-box").scrollTop = 0;
+  $("#modal-body").scrollTop = 0;
   $("#run-prev").onclick = () => stepRun(-1);
   $("#run-next").onclick = () => stepRun(1);
   $("#run-compare").onclick = () => go(`#pick/${id}`, true);
@@ -1230,6 +1316,7 @@ function buildHeatmap() {
   const map = L.map("heatmap");
   state.heatmap = map;   // kept so tab-return can invalidateSize without a blank flash
   addBasemap(map);
+  setupBasemapPicker();
   // The results column narrows/widens the map; keep Leaflet's view in sync with its box.
   if (window.ResizeObserver) {
     new ResizeObserver(() => requestAnimationFrame(() => map.invalidateSize({ animate: false })))
@@ -1494,6 +1581,19 @@ function buildHeatmap() {
     map.fitBounds((buttons[1] || buttons[0]).bounds, { padding: [30, 30], animate: false });
     requestAnimationFrame(() => animateRoutesDraw(map, all));
   }, 90);
+}
+
+// Clean / Streets / Satellite. The choice applies to every map (route map, run detail,
+// compare) and is remembered per browser.
+function setupBasemapPicker() {
+  const el = $("#basemap-style");
+  if (!el || !window.Basemap) return;
+  const draw = () => {
+    el.innerHTML = Basemap.STYLES.map(([k, l]) =>
+      `<button type="button" class="${k === Basemap.style ? "active" : ""}" data-k="${k}" aria-pressed="${k === Basemap.style}">${l}</button>`).join("");
+    el.querySelectorAll("button").forEach((b) => (b.onclick = () => { Basemap.set(b.dataset.k); draw(); }));
+  };
+  draw();
 }
 
 // First-load flourish: draw each route from start→end by easing its SVG path's
