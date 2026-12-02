@@ -152,13 +152,13 @@ function setupPaceCurve(recs) {
   const years = [...new Set(recs.map((r) => r.date.slice(0, 4)))].sort().reverse();
   const back = (days) => Analytics.isoDay(Analytics.dayNum(anchor) - days);
   const opts = [
-    { key: "all", label: "All-time", from: null, to: null, color: "#fc5200" },
-    { key: "365", label: "Last 365 days", from: back(365), to: null, color: "#4f93ff" },
-    { key: "90", label: "Last 90 days", from: back(90), to: null, color: "#45c08a" },
+    { key: "all", label: "All-time", from: null, to: null, color: INK() },
+    { key: "365", label: "Last 365 days", from: back(365), to: null, color: INK3() },
+    { key: "90", label: "Last 90 days", from: back(90), to: null, color: ACC() },
     ...years.map((y) => ({ key: y, label: y, from: `${y}-01-01`, to: `${y}-12-31` })),
   ];
   // Years draw from a fixed set after the window colors; color follows the entity.
-  const yColors = ["#9b6bff", "#ec5fa6", "#ffd23f", "#8b94a3"];
+  const yColors = [css("--e2"), css("--e4"), css("--t-workout"), INK2()];
   opts.filter((o) => !o.color).forEach((o, i) => (o.color = yColors[i % yColors.length]));
   if (!curveWindows) curveWindows = new Set(["all", "365", "90"]);
   const el = $("#pacecurve-controls");
@@ -180,8 +180,8 @@ function setupPaceCurve(recs) {
       c.forEach((p) => allPace.push(p.pace_s));
       traces.push({
         type: "scatter", mode: "lines+markers", name: o.label, x: c.map((p) => p.m), y: c.map((p) => p.pace_s),
-        line: { color: o.color, width: o.key === "all" ? 3 : 2, shape: "spline", smoothing: 0.6 },
-        marker: { color: o.color, size: 8, line: { color: css("--bg-elev", "#171a21"), width: 2 } },
+        line: { color: o.color, width: o.key === "90" ? 2.5 : 2, shape: "spline", smoothing: 0.6 },
+        marker: dot(o.color, 8),
         customdata: c.map((p) => p.id),
         text: c.map((p) => `<b>${p.label}</b> · ${fmtDur(p.s)} · ${fmtPace(p.pace_s)}/mi<br>${fmtDate(p.date)}`),
         hovertemplate: `%{text}<extra>${o.label}</extra>`,
@@ -213,12 +213,11 @@ function renderPrTimeline(recs) {
   const gain = prs.map((e) => (e.prev - e.s) / e.prev);
   const gmax = Math.max(0.01, ...gain);
   plot("chart-prtimeline", [
-    mk(firsts, "first effort", { color: "#8b94a3", size: 8, symbol: "circle-open", line: { width: 2 } }),
-    mk(prs, "new best", { color: "#ffd23f", symbol: "star", size: gain.map((g) => 10 + 14 * (g / gmax)),
-      line: { color: css("--bg-elev", "#171a21"), width: 1 } }),
+    mk(firsts, "first effort", { color: INK3(), size: 8, symbol: "circle-open", line: { width: 1.5 } }),
+    mk(prs, "new best (bigger = bigger jump)", dot(ACC(), gain.map((g) => 8 + 12 * (g / gmax)))),
   ], {
-    yaxis: { type: "category", categoryorder: "array", categoryarray: labels, gridcolor: GRID },
-    margin: { l: 70, r: 24, t: 16, b: 40 },
+    yaxis: { type: "category", categoryorder: "array", categoryarray: labels },
+    xaxis: { type: "date", tickformat: "%b %-d" }, margin: { l: 64, r: 16, t: 12, b: 32 },
   }, true);
   const recent = [...prs].reverse().slice(0, 1)[0];
   $("#pr-count").textContent = `${prs.length} personal bests set` + (recent ? ` · most recent: ${recent.label} on ${fmtDate(recent.date)}` : "");
@@ -246,34 +245,31 @@ function renderSuperlatives() {
   $("#superlatives").querySelectorAll("button.sup").forEach((b) => (b.onclick = () => openRun(b.dataset.id)));
 }
 
+// How far you run: one series (runs per distance bin), the most common distance in orange.
 function renderDistanceMix() {
   const runs = state.runs.filter((r) => r.distance_mi > 0);
   const max = Math.max(...runs.map((r) => r.distance_mi));
   const width = max > 16 ? 1 : 0.5;
   const nb = Math.ceil((max + 1e-9) / width);
   const x = Array.from({ length: nb }, (_, i) => (i + 0.5) * width);
-  const traces = TYPE_ORDER.filter((t) => runs.some((r) => r.type === t)).map((t) => {
-    const y = Array(nb).fill(0);
-    runs.filter((r) => r.type === t).forEach((r) => y[Math.min(nb - 1, Math.floor(r.distance_mi / width))]++);
-    return { type: "bar", name: t, x, y, marker: { color: TYPE_COLORS[t], line: { color: css("--bg-elev", "#171a21"), width: 1 } },
-      customdata: x.map((c) => `${num(c - width / 2, 1)}–${num(c + width / 2, 1)} mi`),
-      hovertemplate: `%{customdata}<br>%{y} ${t} runs<extra></extra>` };
-  });
-  plot("chart-disthist", traces, { barmode: "stack", bargap: 0.08, legend: { orientation: "h", y: 1.12, traceorder: "normal", font: { size: 11 } },
-    xaxis: { title: "distance (mi)", gridcolor: GRID }, yaxis: { title: "runs", gridcolor: GRID } });
+  const y = Array(nb).fill(0);
+  runs.forEach((r) => y[Math.min(nb - 1, Math.floor(r.distance_mi / width))]++);
+  const top = y.indexOf(Math.max(...y));
+  plot("chart-disthist", [{ type: "bar", x, y, marker: { color: y.map((_, i) => (i === top ? ACC() : INK3())) },
+    customdata: x.map((c) => `${num(c - width / 2, 1)}–${num(c + width / 2, 1)} mi`), hovertemplate: "%{customdata}<br><b>%{y} runs</b><extra></extra>" }],
+  { showlegend: false, bargap: 0.25, margin: { l: 36, r: 8, t: 18, b: 32 }, xaxis: { ticksuffix: " mi" }, yaxis: { nticks: 4 },
+    annotations: [{ x: x[top], y: y[top], text: `<b>${num(x[top] - width / 2, 1)}–${num(x[top] + width / 2, 1)} mi</b> most common`, showarrow: false, yanchor: "bottom", yshift: 3, xanchor: "left", xshift: -6, font: { size: 11, color: INK() } }] });
 }
 
+// How fast at each distance: every run in ink 3, hard efforts (workouts, races) in orange.
 function renderPaceDistance() {
   const pts = state.points.filter((p) => p.pace_s != null && p.dist > 0);
-  const traces = TYPE_ORDER.filter((t) => pts.some((p) => p.type === t)).map((t) => {
-    const p = pts.filter((x) => x.type === t);
-    return { type: "scatter", mode: "markers", name: t, x: p.map((x) => x.dist), y: p.map((x) => x.pace_s),
-      marker: { color: TYPE_COLORS[t], symbol: TYPE_SYMBOLS[t], size: 8, opacity: 0.65, line: { color: css("--bg-elev", "#171a21"), width: 1 } },
-      customdata: p.map((x) => x.id), text: p.map((x) => `${x.date} · ${x.dist} mi · ${fmtPace(x.pace_s)}/mi`),
-      hovertemplate: `%{text}<extra>${t}</extra>` };
-  });
-  plot("chart-pacedist", traces, { xaxis: { title: "distance (mi)", gridcolor: GRID },
-    yaxis: { title: "pace (/mi)", ...paceAxis(pts.map((p) => p.pace_s)) } }, true);
+  const isHard = (p) => p.type === "workout" || p.type === "race";
+  const tr = (arr, name, marker) => ({ type: "scatter", mode: "markers", name, x: arr.map((p) => p.dist), y: arr.map((p) => p.pace_s), marker,
+    customdata: arr.map((p) => p.id), text: arr.map((p) => `${p.date} · ${p.type} · ${p.dist} mi · ${fmtPace(p.pace_s)}/mi`),
+    hovertemplate: "%{text}<extra></extra>" });
+  plot("chart-pacedist", [tr(pts.filter((p) => !isHard(p)), "other runs", dot(INK3(), 7, { opacity: 0.7 })), tr(pts.filter(isHard), "workouts & races", dot(ACC(), 9))],
+    { margin: { l: 48, r: 8, t: 20, b: 32 }, xaxis: { ticksuffix: " mi" }, yaxis: { ...paceAxis(pts.map((p) => p.pace_s)) } }, true);
 }
 
 /* =================== Years tab =================== */
@@ -318,7 +314,7 @@ function setupYoy() {
     });
     plot("chart-yoy", traces.reverse(), {
       xaxis: { type: "date", tickformat: "%b", dtick: narrow() ? "M3" : "M1", tickangle: 0, range: ["2000-01-01", "2001-01-12"], gridcolor: GRID, hoverformat: "%b %d" },
-      yaxis: { title: UNIT[yoyMetric], gridcolor: GRID, rangemode: "tozero" },
+      yaxis: { ticksuffix: ` ${UNIT[yoyMetric]}`, rangemode: "tozero", nticks: 5 },
       margin: { l: narrow() ? 44 : 56, r: narrow() ? 70 : 90, t: 16, b: 40 }, annotations: ann, hovermode: "x unified", showlegend: false,
     });
     // Headline: this year vs. last year at the same point.
@@ -385,22 +381,17 @@ function renderYearReview() {
   const traces = [];
   if (hasPrev) {
     const full = A.yearSummary(state.runs, prevYear);
-    traces.push({ type: "bar", name: prevYear, x: MONTHS, y: full.byMonth, marker: { color: "#4f93ff" }, opacity: 0.55,
+    traces.push({ type: "bar", name: prevYear, x: MONTHS, y: full.byMonth, marker: { color: INK3() },
       hovertemplate: `%{x} ${prevYear}<br>%{y:.1f} mi<extra></extra>` });
   }
-  traces.push({ type: "bar", name: y, x: MONTHS, y: cur.byMonth, marker: { color: "#fc5200" },
+  traces.push({ type: "bar", name: y, x: MONTHS, y: cur.byMonth, marker: { color: ACC() },
     customdata: cur.runsByMonth, hovertemplate: `%{x} ${y}<br>%{y:.1f} mi · %{customdata} runs<extra></extra>` });
-  plot("chart-year-months", traces, { barmode: "group", bargap: 0.25, bargroupgap: 0.08,
+  plot("chart-year-months", traces, { barmode: "group", bargap: capGap("chart-year-months", 12 * traces.length, 0.25), bargroupgap: 0.12,
     xaxis: { gridcolor: GRID, tickangle: 0, ...(narrow() ? { tickvals: MONTHS, ticktext: MONTHS.map((m) => m[0]) } : {}) },
-    yaxis: { title: "miles", gridcolor: GRID }, showlegend: traces.length > 1 });
+    yaxis: { ticksuffix: " mi", nticks: 4 }, showlegend: traces.length > 1 });
 
-  // Type mix donut + punch card for the selected year.
-  const order = TYPE_ORDER.filter((t) => cur.byType[t]);
-  Plotly.newPlot("chart-year-types", [{ type: "pie", hole: 0.62, labels: order, values: order.map((t) => cur.byType[t]),
-    marker: { colors: order.map((t) => TYPE_COLORS[t]), line: { color: css("--bg-elev", "#171a21"), width: 2 } }, sort: false,
-    textinfo: "label+percent", hovertemplate: "%{label}: %{value} runs<extra></extra>" }],
-  { ...baseLayout(), margin: { l: 10, r: 10, t: 10, b: 10 }, showlegend: false,
-    annotations: [{ text: `<b>${cur.runs}</b><br>runs`, showarrow: false, font: { size: 15, color: HOVER_FG } }] }, CONFIG);
+  // The year's run-type mix as a segmented bar (no donuts), then the punch card.
+  segBar($("#chart-year-types"), TYPE_ORDER_SEG.filter((t) => cur.byType[t]).map((t) => ({ label: t, value: cur.byType[t], color: TYPE_COLORS[t] })), { unit: "" });
   drawPunchCard(state.runs.filter((r) => r.date.startsWith(y)), "chart-year-punch");
 }
 

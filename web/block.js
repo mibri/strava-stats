@@ -126,11 +126,11 @@ function renderPaces(B) {
   }
   const rng = (p) => (p ? `${fmtPace(p.easy[0])}–${fmtPace(p.easy[1])}` : "—");
   const rows = [
-    ["Easy", "Conversational. Most of your miles, recovery and long runs.", rng(pNow), rng(pGoal), TYPE_COLORS.easy],
-    ["Marathon", "Steady, sustainable. Long-run finishes.", pNow && fmtPace(pNow.marathon), pGoal && fmtPace(pGoal.marathon), TYPE_COLORS.long],
-    ["Threshold", "Comfortably hard, about 1-hour race effort. Tempos, cruise intervals.", pNow && fmtPace(pNow.threshold), pGoal && fmtPace(pGoal.threshold), "#9b6bff"],
-    ["Interval", "Hard 3–5 min reps at about 5K effort, equal jog recovery.", pNow && fmtPace(pNow.interval), pGoal && fmtPace(pGoal.interval), TYPE_COLORS.workout],
-    ["Repetition", "Short, fast, relaxed reps (200–400 m) with full recovery.", pNow && fmtPace(pNow.repetition), pGoal && fmtPace(pGoal.repetition), "#e24b4a"],
+    ["Easy", "Conversational. Most of your miles, recovery and long runs.", rng(pNow), rng(pGoal), "var(--e1)"],
+    ["Marathon", "Steady, sustainable. Long-run finishes.", pNow && fmtPace(pNow.marathon), pGoal && fmtPace(pGoal.marathon), "var(--e2)"],
+    ["Threshold", "Comfortably hard, about 1-hour race effort. Tempos, cruise intervals.", pNow && fmtPace(pNow.threshold), pGoal && fmtPace(pGoal.threshold), "var(--e3)"],
+    ["Interval", "Hard 3–5 min reps at about 5K effort, equal jog recovery.", pNow && fmtPace(pNow.interval), pGoal && fmtPace(pGoal.interval), "var(--e4)"],
+    ["Repetition", "Short, fast, relaxed reps (200–400 m) with full recovery.", pNow && fmtPace(pNow.repetition), pGoal && fmtPace(pGoal.repetition), "var(--e5)"],
   ];
   const eq = vNow ? DIST_ORDER.map((d) => `<span class="badge">${DIST_NAME[d].replace(" marathon", "")} <b>${fmtDur(Math.round(T.raceTime(vNow, T.RACES[d].m)))}</b></span>`).join("") : "";
   el.innerHTML = `<h2>Training paces<span class="info" data-tip="Jack Daniels' VDOT system. Your current VDOT comes from your predicted ${DIST_NAME[B.distance] || ""} time; the goal column is the fitness your goal time implies. Train at the current paces and let them move toward the goal ones.">i</span></h2>
@@ -197,13 +197,13 @@ function renderEasyDiscipline(B) {
   const under = easy.map((r) => r.avg_hr <= B.hrCeil);
   plot("chart-easy", [{
     type: "scatter", mode: "markers", x: easy.map((r) => r.date.slice(0, 10)), y: easy.map((r) => r.avg_hr),
-    marker: { size: 8, color: under.map((u) => (u ? TYPE_COLORS.easy : TYPE_COLORS.workout)), opacity: 0.85, line: { color: css("--bg-elev", "#121419"), width: 1.5 } },
+    marker: dot(under.map((u) => (u ? INK3() : ACC())), 9),
     customdata: easy.map((r) => r.id), text: easy.map((r) => `${fmtDate(r.date)} · ${num(r.distance_mi, 1)} mi · ${fmtPace(r.pace_s)}/mi`),
     hovertemplate: "%{text}<br><b>%{y:.0f} bpm</b><extra></extra>",
   }], { showlegend: false, margin: { l: 40, r: 12, t: 8, b: 30 },
-    shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: B.hrCeil, y1: B.hrCeil, line: { color: css("--good", "#3ccf91"), width: 1.5, dash: "dash" } },
+    shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: B.hrCeil, y1: B.hrCeil, line: { color: css("--good", "#3ccf91"), width: 1.5 } },
       { type: "line", xref: "x", yref: "paper", x0: B.weeks[0].start, x1: B.weeks[0].start, y0: 0, y1: 1, line: { color: css("--faint", "#5d636e"), width: 1, dash: "dot" } }],
-    xaxis: { type: "date", tickformat: "%b %d", showgrid: false }, yaxis: { title: "avg HR" } }, true);
+    xaxis: { type: "date", tickformat: "%b %d", showgrid: false }, yaxis: { ticksuffix: " bpm", nticks: 4 } }, true);
 }
 
 /* =================== settings dialog =================== */

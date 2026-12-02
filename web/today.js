@@ -265,7 +265,7 @@ function drawWeekly() {
       customdata: w.map((d) => d.runs), hovertemplate: "<b>%{y:.1f} mi</b> · %{customdata} runs<extra></extra>" },
     { type: "scatter", mode: "lines", x: w.map((d) => d.x), y: avg, line: { color: css("--text", "#ecebe6"), width: 2, shape: "spline" },
       hovertemplate: "4-wk avg %{y:.1f} mi<extra></extra>" },
-  ], { showlegend: false, bargap: 0.45, hovermode: "x unified", margin: { l: 40, r: 8, t: 6, b: 28 },
+  ], { showlegend: false, bargap: capGap("chart-weekly", w.length), hovermode: "x unified", margin: { l: 40, r: 8, t: 6, b: 28 },
     xaxis: { type: "date", tickformat: "%b %-d", showgrid: false, hoverformat: "Week of %b %-d" }, yaxis: { ticksuffix: " mi", nticks: 4 } });
 }
 
