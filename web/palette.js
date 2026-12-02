@@ -38,9 +38,11 @@
     if (!index) buildIndex();
     const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
     const out = [];
-    const tabs = TABS.map((t, i) => ({ kind: "Go to", icon: String(i + 1), label: TAB_LABEL[t] || t, keys: String(i + 1), run: () => go(`#${t}`) }))
-      .concat([{ kind: "Go to", icon: "◫", label: "Map", keys: "m", run: () => go("#runs/map") },
-        { kind: "Go to", icon: "▦", label: "Calendar", run: () => go("#runs/calendar") }]);
+    // Old tab names still find their new home ("trends" → Fitness, "years" → Records…).
+    const KW = { today: "home training block plan week", fitness: "trends progression charts efficiency", records: "bests years streaks prs", runs: "list table log" };
+    const tabs = TABS.map((t, i) => ({ kind: "Go to", icon: String(i + 1), label: TAB_LABEL[t] || t, kw: KW[t], keys: String(i + 1), run: () => go(`#${t}`) }))
+      .concat([{ kind: "Go to", icon: "◫", label: "Map", kw: "routes segments", keys: "m", run: () => go("#runs/map") },
+        { kind: "Go to", icon: "▦", label: "Calendar", kw: "heatmap days", run: () => go("#runs/calendar") }]);
     const acts = actions();
     const match = (s) => toks.every((t) => s.toLowerCase().includes(t));
     if (!toks.length) {
@@ -58,7 +60,7 @@
       }
       return toks.every((t) => hay.includes(t));
     });
-    out.push(...tabs.filter((t) => match(t.label)), ...acts.filter((a) => match(a.label)), ...runs.slice(0, 30).map(runItem));
+    out.push(...tabs.filter((t) => match(`${t.label} ${t.kw || ""}`)), ...acts.filter((a) => match(a.label)), ...runs.slice(0, 30).map(runItem));
     return out;
   }
 

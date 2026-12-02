@@ -107,7 +107,8 @@ function drawSeasonProfile(B) {
     fillcolor: PHASE_COLORS[s.phase], line: { width: 0 }, layer: "above" }));
   spans.slice(1).forEach((s) => shapes.push({ type: "line", xref: "x", yref: "paper", x0: s.from, x1: s.from, y0: 0.035, y1: 1,
     line: { color: css("--border-strong", "#35332e"), width: 1 }, layer: "below" }));
-  const ann = spans.filter((s) => s.phase !== "Race").map((s) => ({ x: s.from, y: 1, xref: "x", yref: "paper", xanchor: "left", yanchor: "top", xshift: 6, yshift: -2,
+  const narrowChart = ($("#chart-season").clientWidth || 900) < 560;   // on phones, only label phases with room
+  const ann = spans.filter((s) => s.phase !== "Race" && (!narrowChart || s.weeks >= 3)).map((s) => ({ x: s.from, y: 1, xref: "x", yref: "paper", xanchor: "left", yanchor: "top", xshift: 6, yshift: -2,
     text: s.phase, showarrow: false, font: { size: 11, color: css("--muted", "#a3a098") } }));
   const traces = [
     { type: "scatter", mode: "lines", name: "plan", x: xs, y: B.weeks.map((w) => w.target_mi), fill: "tozeroy",

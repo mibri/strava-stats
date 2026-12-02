@@ -938,3 +938,8 @@ code { font: 12px var(--mono); background: var(--bg-elev2); padding: 1px 5px; bo
 /* Runs table: route glyph column */
 .g-col { width: 44px; padding-right: 0 !important; color: var(--text); }
 td.g-col .glyph { display: block; }
+@media (max-width: 640px) {
+  .stat-grid.kpis, .career-grid { grid-template-columns: 1fr 1fr; }
+  .stat-grid.kpis .stat:nth-child(odd), .career-grid .stat:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .masthead { flex-wrap: wrap; align-items: flex-start; }
+}
