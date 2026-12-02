@@ -218,7 +218,7 @@ function showSampleBanner() {
 // Every view has a URL: #<tab>, #run/<id>, #compare/<idA>/<idB>. Tabs push history so
 // Back walks through them; the run/compare modal is a history entry of its own, so Back
 // closes it (and the ✕ button is just "Back" when we opened it).
-const TABS = ["overview", "progression", "records", "years", "runs", "map"];
+const TABS = ["overview", "training", "progression", "records", "years", "runs", "map"];
 let mapBuilt = false, modalPushed = false;
 const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "overview";
 
@@ -241,6 +241,7 @@ function activateTab(id) {
   // Records / Years render on first visit, once their panel has real width.
   drawCmpBar();
   if (staleTheme.has(id)) { staleTheme.delete(id); rerenderPanel(id); }
+  if (id === "training" && !trainingBuilt) renderTraining();
   if (id === "records") renderRecords();
   if (id === "years") renderYears();
   revealPanelCharts(id);
@@ -310,6 +311,7 @@ const staleTheme = new Set();
 function rerenderPanel(id) {
   if (id === "overview") renderOverview(true);
   else if (id === "progression") renderProgression();
+  else if (id === "training" && trainingBuilt) renderTraining();
   else if (id === "records" && recordsBuilt) { recordsBuilt = false; renderRecords(); }
   else if (id === "years" && yearsBuilt) { yearsBuilt = false; renderYears(); }
 }
@@ -373,7 +375,7 @@ function setupShortcuts() {
     }
     if (modalOpen && state.openRunId && e.key === "c") return go(`#pick/${state.openRunId}`, true);
     if (modalOpen) return;
-    if (/^[1-6]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
+    if (/^[1-7]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
     if (e.key === "/") { e.preventDefault(); go("#runs"); setTimeout(() => $("#run-search").focus(), 30); return; }
     if (e.key === "t") return window.toggleTheme && window.toggleTheme();
   });

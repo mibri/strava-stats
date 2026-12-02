@@ -44,6 +44,7 @@
     <div class="nav-wrap">
       <nav id="tabs">
         <button class="tab active" data-tab="overview">Overview</button>
+        <button class="tab" data-tab="training">Training</button>
         <button class="tab" data-tab="progression">Progression</button>
         <button class="tab" data-tab="records">Records</button>
         <button class="tab" data-tab="years">Years</button>
@@ -83,6 +84,9 @@
         <div id="photo-strip" class="photo-strip"></div>
       </div>
     </section>
+
+    <!-- TRAINING (rendered by block.js) -->
+    <section id="training" class="panel"></section>
 
     <!-- PROGRESSION -->
     <section id="progression" class="panel">
@@ -288,7 +292,7 @@
       <button class="modal-close" id="help-close" aria-label="Close">✕</button>
       <h2>Keyboard shortcuts</h2>
       <table class="keys"><tbody>
-        <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>Switch tab</td></tr>
+        <tr><td><kbd>1</kbd>–<kbd>7</kbd></td><td>Switch tab</td></tr>
         <tr><td><kbd>/</kbd></td><td>Search runs</td></tr>
         <tr><td><kbd>t</kbd></td><td>Toggle light / dark</td></tr>
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>In a run: previous / next run</td></tr>
@@ -298,6 +302,35 @@
       </tbody></table>
       <p class="hint" style="margin-top:14px">Every view has its own link — share or bookmark a run (<code>#run/…</code>), a comparison (<code>#compare/…/…</code>) or a tab.</p>
     </div>
+  </div>
+
+  <!-- TRAINING BLOCK SETTINGS -->
+  <div id="block-dlg" class="modal hidden" role="dialog" aria-modal="true" aria-label="Training block">
+    <form class="modal-box form-box" id="block-form" autocomplete="off">
+      <button type="button" class="modal-close" id="block-close" aria-label="Close">✕</button>
+      <h2>Training block</h2>
+      <p class="sub">Your goal race. Weekly targets, paces and readiness all follow from it. Saved in this browser.</p>
+      <label class="field"><span>Race name <em>optional</em></span><input type="text" name="name" placeholder="e.g. Spring Half" /></label>
+      <div class="field"><span>Distance</span><div class="pr-controls" id="bf-dist" style="margin:0"></div></div>
+      <div class="field-row">
+        <label class="field"><span>Race date</span><input type="date" name="date" required /></label>
+        <label class="field"><span>Goal time <em id="bf-goal-hint">h:mm:ss</em></span><input type="text" name="goal" placeholder="1:45:00" /></label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span>Block starts</span><input type="date" name="start" /></label>
+        <label class="field"><span>Easy HR ceiling <em>bpm</em></span><input type="number" name="hrCeil" min="80" max="200" /></label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span>Weekly miles now</span><input type="number" name="startMiles" min="1" max="200" step="0.5" /></label>
+        <label class="field"><span>Peak week <em>miles</em></span><input type="number" name="peakMiles" min="1" max="200" step="0.5" /></label>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="link danger" id="bf-remove">Remove block</button>
+        <span class="grow"></span>
+        <button type="button" class="nav-btn" id="bf-cancel">Cancel</button>
+        <button type="submit" class="btn-primary">Save block</button>
+      </div>
+    </form>
   </div>
 
   <!-- RUN DETAIL MODAL -->
@@ -318,6 +351,8 @@
   <script src="analytics.js"></script>
   <script src="insights.js"></script>
   <script src="compare.js"></script>
+  <script src="training.js"></script>
+  <script src="block.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
