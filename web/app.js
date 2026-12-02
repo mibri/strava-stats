@@ -570,17 +570,6 @@ function renderCalendar() {
   }
 }
 
-function renderPhotoStrip() {
-  const photos = state.summary.photos || [];
-  if (!photos.length) { $("#photos-card").style.display = "none"; return; }
-  const shuffled = [...photos].sort(() => Math.random() - 0.5).slice(0, 30);
-  state.lbSet = shuffled;
-  $("#photo-strip").innerHTML = shuffled.map((p, i) =>
-    `<img src="${mediaUrl(p.file)}" loading="lazy" data-i="${i}" title="${escapeHtml(p.name)} · ${p.date}" />`).join("");
-  $("#photo-strip").querySelectorAll("img").forEach((img) =>
-    (img.onclick = () => openLightbox(state.lbSet, +img.dataset.i)));
-}
-
 /* ---------- lightbox ---------- */
 function openLightbox(set, i) {
   state.lbCur = { set, i };
@@ -927,6 +916,7 @@ function drawRows() {
   $("#runs-table tbody").innerHTML = rows.map((r) => `
     <tr data-id="${r.id}" class="${picked.has(r.id) ? "picked" : ""}">
       <td class="cmp-col"><input type="checkbox" aria-label="select for comparison" ${picked.has(r.id) ? "checked" : ""} /></td>
+      <td class="g-col">${Glyph.svg(r, 28)}</td>
       <td>${r.date.slice(0, 10)}</td>
       <td>${escapeHtml(r.name)}${r.n_photos ? ` <span class="photo-mark" title="${r.n_photos} photo${r.n_photos === 1 ? "" : "s"}"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>` : ""}${r.exclude_prog ? ` <span class="muted" title="excluded from progression charts">⊘</span>` : ""}${r.description ? ` <span class="muted">· ${escapeHtml(r.description.slice(0, 40))}</span>` : ""}</td>
       <td><span class="pill ${r.type}">${r.type}</span></td>
@@ -945,7 +935,7 @@ function drawRows() {
   const hrW = hrRows.reduce((s, r) => s + r.moving_s, 0);
   const hr = hrW ? hrRows.reduce((s, r) => s + r.avg_hr * r.moving_s, 0) / hrW : null;
   $("#runs-foot").innerHTML = rows.length ? `<tr>
-    <td class="cmp-col"></td><td colspan="3"><b>Total</b> <span class="muted">· ${fmtDur(secs)} moving</span></td>
+    <td class="cmp-col"></td><td></td><td colspan="3"><b>Total</b> <span class="muted">· ${fmtDur(secs)} moving</span></td>
     <td class="num"><b>${num(mi, 1)}</b></td><td class="num">${fmtPace(mi ? secs / mi : null)}</td><td class="num"></td>
     <td class="num">${hr ? Math.round(hr) : "—"}</td><td class="num">${num(ft)}</td><td class="num"></td></tr>` : "";
   const compare = $("#runs-table").classList.contains("compare-mode");
@@ -1159,8 +1149,9 @@ async function renderRun(id) {
   const beHtml = Object.entries(be).map(([k, v]) => `<span class="be">${k} <b>${v.t}</b></span>`).join("");
   const photos = (d && d.photos) || [];
   const photoSet = photos.map((f) => ({ file: f, name: r.name, date: r.date.slice(0, 10), id: r.id }));
-  const photoHtml = photos.length
-    ? `<div class="detail-photos">${photos.map((f, i) => `<img src="${mediaUrl(f)}" data-i="${i}" />`).join("")}</div>` : "";
+  // Photos belong to their run: the first is the sheet's cover, the rest a filmstrip under it.
+  const photoHtml = photos.length > 1
+    ? `<div class="filmstrip">${photos.slice(1).map((f, i) => `<img src="${mediaUrl(f)}" data-i="${i + 1}" loading="lazy" alt="Photo ${i + 2} from this run" />`).join("")}</div>` : "";
   const st = d && d.stream || {};
   const formClimbHtml = buildFormClimb(d, r);
   const ctx = runContext(r);
@@ -1185,12 +1176,13 @@ async function renderRun(id) {
     [r.rel_effort ? Math.round(r.rel_effort) : null, "effort"], [r.temp_f != null ? `${Math.round(r.temp_f)}°F` : null, ""],
     [r.elapsed_s && r.moving_s && r.elapsed_s - r.moving_s > 60 ? fmtDur(r.elapsed_s) : null, "elapsed"],
   ].filter(([v]) => v != null && v !== "—");
+  const head = `<h2>${escapeHtml(r.name)}</h2>
+      <div class="run-meta"><span class="pill ${r.type}">${r.type}</span><span>${when}</span></div>`;
   $("#modal-body").innerHTML = `
-    <div class="run-head"><div>
-      <h2>${escapeHtml(r.name)}</h2>
-      <div class="run-meta"><span class="pill ${r.type}">${r.type}</span><span>${when}</span></div>
-      ${r.description ? `<p class="run-desc">${escapeHtml(r.description)}</p>` : ""}
-    </div></div>
+    ${photos.length ? `<button class="run-cover" data-i="0" style="background-image:url('${mediaUrl(photos[0])}')" aria-label="Open photo">
+        <span class="run-cover-text">${head}</span>${photos.length > 1 ? `<span class="run-cover-count">${photos.length} photos</span>` : ""}</button>
+      ${photoHtml}` : `<div class="run-head"><div>${head}</div></div>`}
+    ${r.description ? `<p class="run-desc">${escapeHtml(r.description)}</p>` : ""}
     ${ctx.length ? `<div class="ctx-badges">${ctx.map(([, t]) => `<span class="badge">${t}</span>`).join("")}</div>` : ""}
     <div class="run-primary">
       ${stat(`${r.distance_mi.toFixed(2)}<span class="unit">mi</span>`, "distance")}
@@ -1202,7 +1194,6 @@ async function renderRun(id) {
     ${beHtml ? `<div class="be-grid">${beHtml}</div>` : ""}
     ${formClimbHtml}
     ${zoneBarHtml(st)}
-    ${photoHtml}
     <div class="route-head"><div class="pr-controls" id="route-color" style="margin:0"></div><div class="route-legend" id="route-legend"></div></div>
     <div id="detail-map" class="detail-map"></div>
     <div id="detail-streams"></div>
@@ -1212,7 +1203,7 @@ async function renderRun(id) {
   $("#run-prev").onclick = () => stepRun(-1);
   $("#run-next").onclick = () => stepRun(1);
   $("#run-compare").onclick = () => go(`#pick/${id}`, true);
-  $("#modal-body").querySelectorAll(".detail-photos img").forEach((img) =>
+  $("#modal-body").querySelectorAll(".filmstrip img, .run-cover").forEach((img) =>
     (img.onclick = () => openLightbox(photoSet, +img.dataset.i)));
 
   // Map, with a route-coloring picker and a marker that follows chart hovers.
@@ -1418,7 +1409,7 @@ function buildHeatmap() {
         const frac = (i + 0.5) / ps.length;               // spread along the route
         const c = route[Math.floor(frac * (route.length - 1))];
         const thumb = mediaUrl(p.file);
-        const icon = L.divIcon({ className: "", html: `<img src="${thumb}" style="width:34px;height:34px;border-radius:6px;border:2px solid #fc5200;object-fit:cover">`, iconSize: [34, 34] });
+        const icon = L.divIcon({ className: "", html: `<img src="${thumb}" class="photo-pin" alt="">`, iconSize: [34, 34] });
         L.marker([c[1], c[0]], { icon }).on("click", () => openLightbox(ps, i)).addTo(photoLayer);
       });
     });

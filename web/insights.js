@@ -1,4 +1,4 @@
-/* Records + Years tabs, and the Overview "at a glance" strip. Rendering only: the
+/* Records tab: bests, moments and years. Rendering only: the
  * numbers come from web/analytics.js (window.Analytics). Loaded before app.js and
  * called from its boot(), so it can use app.js's shared helpers (plot, fmtPace, state…)
  * at call time. */
@@ -33,43 +33,6 @@ function todayStr() {
 function anchorDate() {
   const last = state.summary.totals.last, t = todayStr();
   return Analytics.dayNum(t) - Analytics.dayNum(last) > 45 ? last : t;
-}
-
-/* =================== Home: at a glance =================== */
-function renderGlance() {
-  const el = $("#glance");
-  if (!el) return;
-  const A = Analytics, runs = state.runs;
-  const anchor = anchorDate(), an = A.dayNum(anchor);
-  const dow = A.dowOf(anchor);
-  // Current period so far vs. the same stretch of the previous period.
-  const periods = [
-    { lbl: "This week", from: an - dow, prevFrom: an - dow - 7, prevTo: an - 7 },
-    { lbl: "This month", from: A.dayNum(anchor.slice(0, 8) + "01") },
-    { lbl: "This year", from: A.dayNum(anchor.slice(0, 5) + "01-01") },
-  ];
-  // previous month / year windows: same day-of-period a period earlier
-  const prevMonth = (() => { const y = +anchor.slice(0, 4), m = +anchor.slice(5, 7); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; })();
-  periods[1].prevFrom = A.dayNum(prevMonth + "-01");
-  periods[1].prevTo = Math.min(periods[1].prevFrom + (an - periods[1].from), periods[1].from - 1);
-  periods[2].prevFrom = A.dayNum(`${+anchor.slice(0, 4) - 1}-01-01`);
-  periods[2].prevTo = A.dayNum(`${+anchor.slice(0, 4) - 1}${anchor.slice(4, 10)}`.replace("-02-29", "-02-28"));
-
-  const agg = (lo, hi) => {
-    let mi = 0, n = 0, s = 0;
-    for (const r of runs) { const d = A.dayNum(r.date.slice(0, 10)); if (d >= lo && d <= hi) { mi += r.distance_mi || 0; n++; s += r.moving_s || 0; } }
-    return { mi, n, s };
-  };
-  const stale = anchor !== todayStr();
-  el.innerHTML = `<div class="glance-head"><h2>At a glance</h2><span class="muted">${stale ? `as of your last run · ${fmtDate(anchor)}` : fmtDate(anchor)}</span></div>
-    <div class="glance-grid">${periods.map((p) => {
-      const cur = agg(p.from, an), prev = agg(p.prevFrom, p.prevTo);
-      return `<div class="glance">
-        <div class="glance-lbl">${p.lbl}</div>
-        <div class="glance-val">${num(cur.mi, 1)}<span class="unit">mi</span></div>
-        <div class="glance-sub">${cur.n} run${cur.n === 1 ? "" : "s"} · ${fmtHM(cur.s)} ${fmtDelta(cur.mi - prev.mi, 1, " mi")}<span class="muted"> vs. last ${p.lbl.split(" ")[1]}</span></div>
-      </div>`;
-    }).join("")}</div>`;
 }
 
 /* =================== Records tab =================== */

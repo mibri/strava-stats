@@ -324,24 +324,7 @@ input[type="search"]:focus, input[type="text"]:focus, input[type="number"]:focus
 .segbar-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .segbar-legend b { color: var(--text); font-weight: 600; margin-left: 2px; }
 
-/* ---------- overview ---------- */
-.fun-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-.fun { display: flex; align-items: center; gap: 14px; padding: 4px 0; }
-.fun .emoji { font-size: 24px; }
-.fun .big { font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
-.fun .sub { color: var(--muted); font-size: 12px; }
-
-.glance-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.glance-head h2 { margin: 0; }
-.glance-head .muted { font-size: 12.5px; }
-.glance-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.glance { border-top: 1px solid var(--border); padding: 12px 0; }
-.glance-lbl { font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.glance-val { font-size: 24px; font-weight: 700; letter-spacing: -.03em; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
-.glance-val .unit { font-size: 13px; color: var(--muted); margin-left: 3px; font-weight: 600; letter-spacing: 0; }
-.glance-sub { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
-@media (max-width: 640px) { .glance-grid { grid-template-columns: 1fr; } }
-
+/* ---------- runs → calendar ---------- */
 /* Calendar heatmap — one block per year, newest first */
 .cal-year { margin-bottom: 18px; }
 .cal-year-label { font-size: 13px; font-weight: 650; color: var(--text); margin-bottom: 6px; }
@@ -364,11 +347,6 @@ input[type="search"]:focus, input[type="text"]:focus, input[type="number"]:focus
 .cal-legend i { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
 
 /* Photo strip */
-.photo-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
-.photo-strip img { height: 130px; border-radius: 12px; cursor: pointer; transition: transform .25s var(--ease-out); object-fit: cover; }
-.photo-strip img:hover { transform: scale(1.03); }
-.detail-photos { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
-.detail-photos img { height: 150px; border-radius: 12px; object-fit: cover; cursor: pointer; }
 
 /* ---------- trends ---------- */
 /* Timeframe + section nav stick under the header while you scroll the trends. */
@@ -941,3 +919,22 @@ code { font: 12px var(--mono); background: var(--bg-elev2); padding: 1px 5px; bo
 
 /* Tables inside the sheet sit on the raised surface */
 .sheet-body th, .cmp-table th { background: var(--bg-elev); }
+
+/* Photos in context: a cover on the run sheet (title set over it), the rest as a filmstrip */
+.run-cover { position: relative; display: block; width: 100%; aspect-ratio: 16 / 7; border: 0; padding: 0; margin: 0 0 14px; cursor: zoom-in;
+  border-radius: 12px; overflow: hidden; background: var(--bg-elev2) center / cover no-repeat; text-align: left; }
+.run-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, .62)); }
+.run-cover-text { position: absolute; z-index: 1; left: 20px; right: 20px; bottom: 16px; color: #fff; }
+.run-cover-text h2 { color: #fff; margin: 0 0 6px; font-size: 26px; text-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.run-cover-text .run-meta, .run-cover-text .pill { color: rgba(255, 255, 255, .85); }
+.run-cover-count { position: absolute; z-index: 1; top: 12px; right: 12px; font-size: 12px; color: #fff; background: rgba(0, 0, 0, .45);
+  padding: 3px 9px; border-radius: 999px; backdrop-filter: blur(6px); }
+.run-cover { transition: transform .4s var(--ease-out); }
+.run-cover:hover { transform: scale(1.005); }
+.filmstrip { display: flex; gap: 6px; overflow-x: auto; margin: -6px 0 14px; padding-bottom: 4px; }
+.filmstrip img { height: 72px; border-radius: 8px; object-fit: cover; cursor: zoom-in; transition: opacity .15s; }
+.filmstrip img:hover { opacity: .85; }
+.photo-pin { width: 34px; height: 34px; border-radius: 7px; object-fit: cover; border: 2px solid var(--bg); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+/* Runs table: route glyph column */
+.g-col { width: 44px; padding-right: 0 !important; color: var(--text); }
+td.g-col .glyph { display: block; }
