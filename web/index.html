@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -51,11 +51,13 @@
         <button class="tab" data-tab="runs">Runs</button>
         <button class="tab" data-tab="map">Map</button>
       </nav>
+    </div>
+    <div class="hdr-actions">
       <button class="hdr-btn search-btn" type="button" id="search-btn" title="Search runs and commands" aria-label="Search runs and commands">
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span class="search-lbl">Search</span><kbd><span class="mod-key">Ctrl</span>K</kbd>
       </button>
-      <button class="hdr-btn icon theme-toggle" type="button" onclick="toggleTheme(event)" title="Toggle light / dark" aria-label="Toggle light or dark mode"><span class="ic-sun">☀</span><span class="ic-moon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="currentColor"/></svg></span></button>
+      <button class="hdr-btn icon theme-toggle" type="button" onclick="toggleTheme(event)" title="Toggle light / dark" aria-label="Toggle light or dark mode"><span class="ic-sun" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="ic-moon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="currentColor"/></svg></span></button>
       <button class="hdr-btn icon" type="button" id="help-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
       <a class="hdr-btn" href="import.html" title="Import a different export or clear data">↻ Import</a>
     </div>
@@ -144,7 +146,7 @@
         <div id="funfacts" class="fun-grid"></div>
       </div>
       <div class="card">
-        <h2>🏆 Trophy case</h2>
+        <h2>Bests</h2>
         <p class="hint">Your fastest time at every distance — pulled from the best stretch of any run, not just races. Click one to open that run.</p>
         <div id="trophies" class="trophy-grid"></div>
       </div>
@@ -286,8 +288,8 @@
             <div class="side-group">
               <span class="side-label">Overlays</span>
               <div class="overlay-list">
-                <button id="toggle-photos" class="toggle" aria-pressed="false">📷 Photos</button>
-                <button id="toggle-segments" class="toggle" aria-pressed="false">🏃 Repeated segments</button>
+                <button id="toggle-photos" class="toggle" aria-pressed="false">Photos</button>
+                <button id="toggle-segments" class="toggle" aria-pressed="false">Repeated segments</button>
               </div>
             </div>
           </aside>

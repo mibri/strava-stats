@@ -26,9 +26,9 @@
     const A = [];
     A.push({ kind: "Action", icon: "◐", label: `Switch to ${document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light"} mode`, keys: "t",
       run: () => window.toggleTheme && window.toggleTheme() });
-    A.push({ kind: "Action", icon: "🏁", label: BlockStore.get() ? "Edit training block" : "Set up a training block", run: () => { go("#training"); setTimeout(openBlockDialog, 50); } });
+    A.push({ kind: "Action", icon: "→", label: BlockStore.get() ? "Edit training block" : "Set up a training block", run: () => { go("#training"); setTimeout(openBlockDialog, 50); } });
     A.push({ kind: "Action", icon: "⇄", label: "Compare two runs", run: () => { go("#runs"); setTimeout(() => { if (!$("#runs-table").classList.contains("compare-mode")) $("#cmp-toggle").click(); }, 50); } });
-    if (window.Basemap) Basemap.STYLES.forEach(([k, l]) => { if (k !== Basemap.style) A.push({ kind: "Action", icon: "🗺", label: `Map style: ${l}`, run: () => { Basemap.set(k); go("#map"); } }); });
+    if (window.Basemap) Basemap.STYLES.forEach(([k, l]) => { if (k !== Basemap.style) A.push({ kind: "Action", icon: "◫", label: `Map style: ${l}`, run: () => { Basemap.set(k); go("#map"); } }); });
     A.push({ kind: "Action", icon: "↻", label: "Import a different export", run: () => { location.href = "import.html"; } });
     A.push({ kind: "Action", icon: "?", label: "Keyboard shortcuts", keys: "?", run: () => $("#help").classList.remove("hidden") });
     return A;

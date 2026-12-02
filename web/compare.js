@@ -104,7 +104,7 @@ async function renderCompare(idA, idB) {
       ${[ra, rb].map((r, i) => `<a class="cmp-head" data-id="${r.id}" style="--c:${i ? CMP_B : CMP_A}">
         <span class="cmp-tag">${i ? "B" : "A"}</span><span><b>${escapeHtml(r.name)}</b><br><span class="muted">${r.date} · <span class="pill ${r.type}">${r.type}</span></span></span></a>`).join("")}
     </div>
-    ${sim != null ? `<p class="sub">${sim >= 0.85 ? "🔁 Same route" : sim >= 0.5 ? "↔ Partly the same route" : "🗺️ Different routes"} · ${Math.round(sim * 100)}% overlap
+    ${sim != null ? `<p class="sub">${sim >= 0.85 ? "Same route" : sim >= 0.5 ? "Partly the same route" : "Different routes"} · ${Math.round(sim * 100)}% overlap
       <button class="link-btn" id="cmp-swap" title="Pick a different run to compare with">change B</button></p>` : ""}
     <div class="table-wrap"><table class="cmp-table">
       <thead><tr><th></th><th style="color:${CMP_A}">A</th><th style="color:${CMP_B}">B</th><th>B − A</th></tr></thead>

@@ -8,7 +8,8 @@
  * is saved per browser in localStorage. With the bundled sample (?sample=1) a demo block
  * is made up around the sample's dates so every card has something to show. */
 
-const PHASE_COLORS = { Base: "#4f93ff", Build: "#9b6bff", Peak: "#fc5200", Taper: "#45c08a", Race: "#e0b000" };
+// Phases ride the effort ramp (Taper lightest … Race darkest); app.js readTheme() refreshes these.
+const PHASE_COLORS = { Taper: "#f19463", Base: "#ec7239", Build: "#dd5416", Peak: "#b0400f", Race: "#7a2c0a" };
 const DIST_NAME = { "5k": "5K", "10k": "10K", "10 mi": "10 mile", Half: "Half marathon", Marathon: "Marathon" };
 const DIST_ORDER = ["5k", "10k", "10 mi", "Half", "Marathon"];
 const DOW3 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -125,7 +126,7 @@ function renderBlockHero(B) {
   const raceDow = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][T.dow(B.date)];
   const countdown = B.over
     ? `<div class="bh-days"><span>Done</span></div><div class="muted">raced ${fmtDate(B.date)}</div>`
-    : B.daysLeft === 0 ? `<div class="bh-days"><span>Race day</span></div><div class="muted">good luck 🏁</div>`
+    : B.daysLeft === 0 ? `<div class="bh-days"><span>Race day</span></div><div class="muted">Good luck.</div>`
       : `<div class="bh-days"><span class="count" data-v="${B.daysLeft}">${B.daysLeft}</span><small>day${B.daysLeft === 1 ? "" : "s"}</small></div>
          <div class="muted">${wk ? `${wk} wk${wk === 1 ? "" : "s"} ` : ""}${dd ? `${dd} d ` : ""}to go</div>`;
   const ticks = B.weeks.map((w, i) => `<span style="left:${((T.dayNum(w.start) - first) / (last - first)) * 100}%"></span>`).join("");

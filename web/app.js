@@ -3,10 +3,9 @@
 const SAMPLE = new URLSearchParams(location.search).has("sample");
 const DATA = SAMPLE ? "sample" : "../data/clean";
 const MEDIA = SAMPLE ? "sample/media" : "../data/media";
-const TYPE_COLORS = {
-  easy: "#4f93ff", long: "#ec5fa6", workout: "#fc5200",
-  recovery: "#45c08a", race: "#ffd23f",
-};
+// Run-type, zone and phase colors live in CSS (docs/DESIGN.md) so they follow the theme;
+// readTheme() copies them into these objects, which charts read at render time.
+const TYPE_COLORS = { easy: "#257de0", long: "#ee7fac", workout: "#6a4ce2", recovery: "#00b894", race: "#f2a600" };
 // Distinct marker shapes so types stay separable where dots overlap.
 const TYPE_SYMBOLS = {
   easy: "circle", long: "diamond", workout: "triangle-up",
@@ -23,8 +22,13 @@ let HOVER_BG = css("--hover-bg", "#1f242d");
 let HOVER_FG = css("--hover-fg", "#e7ecf3");
 let HOVER_BORDER = css("--hover-border", "#3a424f");
 // Basemaps (keyless vector tiles + raster fallbacks) live in basemap.js → addBasemap(map).
-const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "Inter, -apple-system, Segoe UI, Roboto, sans-serif", size: 11.5 };
+const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "Archivo, -apple-system, Segoe UI, Roboto, sans-serif", size: 11.5 };
 function readTheme() {
+  Object.keys(TYPE_COLORS).forEach((t) => (TYPE_COLORS[t] = css(`--t-${t}`, TYPE_COLORS[t])));
+  ZONE_COLORS.splice(0, 5, ...[1, 2, 3, 4, 5].map((i) => css(`--e${i}`, ZONE_COLORS[i - 1])));
+  if (typeof PHASE_COLORS !== "undefined") {
+    Object.assign(PHASE_COLORS, { Taper: css("--e1"), Base: css("--e2"), Build: css("--e3"), Peak: css("--e4"), Race: css("--e5") });
+  }
   GRID = css("--grid", GRID); HOVER_BG = css("--hover-bg", HOVER_BG);
   HOVER_FG = css("--hover-fg", HOVER_FG); HOVER_BORDER = css("--hover-border", HOVER_BORDER);
   PLOT_FONT.color = css("--muted", PLOT_FONT.color);
@@ -116,6 +120,7 @@ function rolling(arr, win) {
 
 /* ---------- boot ---------- */
 async function boot() {
+  readTheme();                         // pull palette tokens (run types, effort ramp) from CSS
   // Data source: an in-browser build (dropped export, cached in IndexedDB) takes
   // precedence; otherwise fetch the Python pipeline's files from data/clean.
   let build = null;
@@ -456,8 +461,8 @@ function renderCalendar() {
   const max = vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.98))] : 1;
   // Light mode needs a pale→deep ramp (more miles = darker); the dark-mode ramp goes the
   // other way (more miles = brighter), which would read inverted on a white background.
-  const light = document.documentElement.getAttribute("data-theme") === "light";
-  const ramp = light ? ["#ffd2b8", "#ff9e66", "#f0631b", "#c43c00"] : ["#5c2e12", "#9c4410", "#d65a10", "#fc5200"];
+  // Sequential: the effort ramp, its first step softened toward the paper for "a little".
+  const ramp = ["color-mix(in srgb, var(--e1) 45%, var(--bg-elev2))", "var(--e1)", "var(--e3)", "var(--e4)"];
   const color = (mi) => {
     if (mi <= 0) return "var(--bg-elev2)";
     const r = Math.min(1, mi / max);
@@ -883,7 +888,7 @@ function drawRows() {
     <tr data-id="${r.id}" class="${picked.has(r.id) ? "picked" : ""}">
       <td class="cmp-col"><input type="checkbox" aria-label="select for comparison" ${picked.has(r.id) ? "checked" : ""} /></td>
       <td>${r.date.slice(0, 10)}</td>
-      <td>${escapeHtml(r.name)}${r.n_photos ? " 📷" : ""}${r.exclude_prog ? ` <span class="muted" title="excluded from progression charts">⊘</span>` : ""}${r.description ? ` <span class="muted">· ${escapeHtml(r.description.slice(0, 40))}</span>` : ""}</td>
+      <td>${escapeHtml(r.name)}${r.n_photos ? ` <span class="photo-mark" title="${r.n_photos} photo${r.n_photos === 1 ? "" : "s"}"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>` : ""}${r.exclude_prog ? ` <span class="muted" title="excluded from progression charts">⊘</span>` : ""}${r.description ? ` <span class="muted">· ${escapeHtml(r.description.slice(0, 40))}</span>` : ""}</td>
       <td><span class="pill ${r.type}">${r.type}</span></td>
       <td class="num">${r.distance_mi.toFixed(2)}</td>
       <td class="num">${fmtPace(r.pace_s)}</td>
@@ -925,7 +930,7 @@ async function loadStream(id) {
 }
 
 let detailMap = null;
-const ZONE_COLORS = ["#45c08a", "#4f93ff", "#9b6bff", "#fc5200", "#e24b4a"];
+const ZONE_COLORS = ["#f19463", "#ec7239", "#dd5416", "#b0400f", "#7a2c0a"];   // effort ramp; see readTheme
 
 // Modal plumbing shared by the run view, the compare picker and the compare view.
 // The modal is a sheet that slides in from the right and slides back out on close.
@@ -982,10 +987,10 @@ function runContext(r) {
   const inYear = state.runs.filter((x) => x.date.startsWith(yr));
   const dRank = Analytics.rankOf(r.distance_mi, state.runs.map((x) => x.distance_mi));
   const dRankY = Analytics.rankOf(r.distance_mi, inYear.map((x) => x.distance_mi));
-  if (dRank <= 10) out.push(["📏", dRank === 1 ? "Longest run ever" : `${ord(dRank)} longest run ever`]);
-  else if (dRankY <= 3) out.push(["📏", dRankY === 1 ? `Longest run of ${yr}` : `${ord(dRankY)} longest of ${yr}`]);
+  if (dRank <= 10) out.push(["", dRank === 1 ? "Longest run ever" : `${ord(dRank)} longest run ever`]);
+  else if (dRankY <= 3) out.push(["", dRankY === 1 ? `Longest run of ${yr}` : `${ord(dRankY)} longest of ${yr}`]);
   const eRank = Analytics.rankOf(r.elev_gain_ft, state.runs.map((x) => x.elev_gain_ft));
-  if (r.elev_gain_ft > 0 && eRank <= 10) out.push(["⛰️", eRank === 1 ? "Most climbing ever" : `${ord(eRank)} most climbing ever`]);
+  if (r.elev_gain_ft > 0 && eRank <= 10) out.push(["", eRank === 1 ? "Most climbing ever" : `${ord(eRank)} most climbing ever`]);
   // Best efforts that were all-time or year records when run.
   const recs = state.effortRecs || (state.effortRecs = Analytics.effortsByRun(state.points, state.summary.pr_progression));
   const mine = recs.find((x) => x.id === r.id);
@@ -998,8 +1003,8 @@ function runContext(r) {
       if (all[label] && all[label].id === r.id) allPR.push(label);
       else if (year[label] && year[label].id === r.id) yrPR.push(label);
     }
-    if (allPR.length) out.push(["🏆", `All-time best ${allPR.join(", ")}`]);
-    if (yrPR.length) out.push(["🥇", `${yr}'s best ${yrPR.join(", ")}`]);
+    if (allPR.length) out.push(["", `All-time best ${allPR.join(", ")}`]);
+    if (yrPR.length) out.push(["", `${yr}'s best ${yrPR.join(", ")}`]);
   }
   // Pace percentile among runs of the same type (and similar distance, ±50%).
   const peers = state.runs.filter((x) => x.type === r.type && x.id !== r.id && x.pace_s &&
@@ -1007,8 +1012,8 @@ function runContext(r) {
   if (r.pace_s && peers.length >= 8) {
     const slower = peers.filter((x) => x.pace_s > r.pace_s).length / peers.length;
     const pct = Math.round(slower * 100);
-    if (pct >= 60) out.push(["⚡", `Faster than ${pct}% of similar ${r.type} runs`]);
-    else if (pct <= 25) out.push(["🐢", `Easier than ${100 - pct}% of similar ${r.type} runs`]);
+    if (pct >= 60) out.push(["", `Faster than ${pct}% of similar ${r.type} runs`]);
+    else if (pct <= 25) out.push(["", `Easier than ${100 - pct}% of similar ${r.type} runs`]);
   }
   return out;
 }
@@ -1146,7 +1151,7 @@ async function renderRun(id) {
       <div class="run-meta"><span class="pill ${r.type}">${r.type}</span><span>${when}</span></div>
       ${r.description ? `<p class="run-desc">${escapeHtml(r.description)}</p>` : ""}
     </div></div>
-    ${ctx.length ? `<div class="ctx-badges">${ctx.map(([e, t]) => `<span class="badge">${e} ${t}</span>`).join("")}</div>` : ""}
+    ${ctx.length ? `<div class="ctx-badges">${ctx.map(([, t]) => `<span class="badge">${t}</span>`).join("")}</div>` : ""}
     <div class="run-primary">
       ${stat(`${r.distance_mi.toFixed(2)}<span class="unit">mi</span>`, "distance")}
       ${stat(fmtDur(r.moving_s), "moving time")}
@@ -1339,9 +1344,9 @@ function buildHeatmap() {
 
   const fit = (b) => setTimeout(() => { map.invalidateSize(); map.fitBounds(b, { padding: [30, 30] }); }, 80);
   const regions = state.summary.regions || [];
-  const buttons = [{ label: `All (${all.length})`, bounds: L.featureGroup(all).getBounds() }]
+  const buttons = [{ label: `Everywhere <span class="muted">${all.length}</span>`, bounds: L.featureGroup(all).getBounds() }]
     .concat(regions.slice(0, 9).map((rg, i) => ({
-      label: `${i === 0 ? "🏠 " : "✈️ "}${rg.name.split(",")[0]} (${rg.count})`,
+      label: `${rg.name.split(",")[0]}${i === 0 ? ' <span class="muted">home</span>' : ""} <span class="muted">${rg.count}</span>`,
       // default view uses the trimmed "core" bounds so it sits tight on the city
       bounds: L.latLngBounds(rg.core || rg.bounds),
     })));

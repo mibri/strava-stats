@@ -3,13 +3,12 @@
  * called from its boot(), so it can use app.js's shared helpers (plot, fmtPace, state…)
  * at call time. */
 
-const YEAR_COLORS = ["#fc5200", "#4f93ff", "#45c08a", "#9b6bff"];   // newest → older
+// Emphasis: this year in the signal color, last year in ink 2, older years fade to ink 3.
+const yearColors = () => [css("--accent", "#fc5200"), css("--muted", "#8b919c"), css("--faint", "#6f6c65"), css("--faint", "#6f6c65")];
 const isLight = () => document.documentElement.getAttribute("data-theme") === "light";
 // Sequential single-hue ramp for heatmaps: faint → Strava orange (brighter = more in dark
 // mode, darker = more in light mode, matching the training calendar).
-const seqScale = () => (isLight()
-  ? [[0, "#fff4ec"], [0.4, "#ffc9a8"], [0.75, "#ff9a5c"], [1, "#f0631b"]]
-  : [[0, "#1f242d"], [0.4, "#5a2a10"], [0.75, "#96400f"], [1, "#c24e0f"]]);   // keeps cell labels legible
+const seqScale = () => [[0, css("--bg-elev2", "#1e1e1b")], [0.4, css("--e1")], [0.75, css("--e2")], [1, css("--e3")]];   // effort ramp; labels stay legible
 const narrow = () => window.innerWidth < 640;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DOW_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -213,19 +212,19 @@ function renderSuperlatives() {
   const A = Analytics;
   const sup = A.superlatives(state.runs);
   const big = A.biggestPeriods(state.runs);
-  const EMO = { longest: "📏", time: "⏱️", climb: "⛰️", fast5: "⚡", fast10: "🚀", effort: "🔥", hot: "🥵", cold: "🥶", early: "🌅", late: "🌙" };
+  const EMO = {};
   const fmt = (x) => ({
     mi: `${num(x.raw, 1)} mi`, dur: fmtDur(x.raw), ft: `${num(x.raw)} ft`, pace: `${fmtPace(x.raw)}/mi`,
     num: num(x.raw), temp: `${Math.round(x.raw)}°F`,
     clock: `${((Math.floor(x.raw / 60) + 11) % 12) + 1}:${String(x.raw % 60).padStart(2, "0")} ${x.raw < 720 ? "am" : "pm"}`,
   }[x.fmt]);
   const cards = sup.map((x) => `<button class="sup" data-id="${x.id}">
-    <span class="emoji">${EMO[x.key] || "🏅"}</span>
+    
     <span class="sup-body"><span class="sup-title">${x.title}</span><span class="sup-val">${fmt(x)}</span>
     <span class="sup-sub">${escapeHtml(x.name || "")} · ${fmtDate(x.date)}</span></span></button>`);
-  if (big.week) cards.push(`<div class="sup"><span class="emoji">📅</span><span class="sup-body"><span class="sup-title">Biggest week</span>
+  if (big.week) cards.push(`<div class="sup"><span class="sup-body"><span class="sup-title">Biggest week</span>
     <span class="sup-val">${num(big.week.miles, 1)} mi</span><span class="sup-sub">${big.week.runs} runs · week of ${fmtDate(big.week.start)}</span></span></div>`);
-  if (big.month) cards.push(`<div class="sup"><span class="emoji">🗓️</span><span class="sup-body"><span class="sup-title">Biggest month</span>
+  if (big.month) cards.push(`<div class="sup"><span class="sup-body"><span class="sup-title">Biggest month</span>
     <span class="sup-val">${num(big.month.miles, 1)} mi</span><span class="sup-sub">${big.month.runs} runs · ${fmtDate(big.month.start)}</span></span></div>`);
   $("#superlatives").innerHTML = cards.join("");
   $("#superlatives").querySelectorAll("button.sup").forEach((b) => (b.onclick = () => openRun(b.dataset.id)));
@@ -292,8 +291,8 @@ function setupYoy() {
     const newest = [...series].reverse();
     const traces = [], ann = [];
     newest.forEach((s, i) => {
-      const color = i < YEAR_COLORS.length ? YEAR_COLORS[i] : "#8b94a3";
-      const faded = i >= YEAR_COLORS.length;
+      const YC = yearColors(), color = YC[Math.min(i, YC.length - 1)];
+      const faded = i >= 2;
       traces.push({ type: "scatter", mode: "lines", name: s.year, x: s.x, y: s.y,
         line: { color, width: i === 0 ? 3.5 : 2, shape: "hv" }, opacity: faded ? 0.45 : 1,
         hovertemplate: `%{x|%b %d} · %{y:,.${DIG[yoyMetric]}f} ${UNIT[yoyMetric]}<extra>${s.year}</extra>` });

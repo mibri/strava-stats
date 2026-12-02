@@ -130,14 +130,7 @@ function renderCareer() {
   ];
   $("#hero").innerHTML = stats.map((s) => `<div class="stat"><div class="val"></div><div class="lbl">${s.lbl}</div></div>`).join("");
   $("#hero").querySelectorAll(".stat .val").forEach((el, i) => countUp(el, stats[i].target, stats[i].d, stats[i].unit));
-  const fun = [
-    { e: "🌍", big: `${t.earth_pct}%`, sub: "of the way around the Earth (24,901 mi)" },
-    { e: "🏔️", big: `${t.elev_everest}×`, sub: "the height of Mt. Everest climbed" },
-    { e: "🍔", big: `${num(t.calories / 540)}`, sub: "Big Macs worth of calories" },
-    { e: "🔁", big: `${num(t.miles / 26.219, 1)}`, sub: "marathons of total distance" },
-  ];
-  $("#funfacts").innerHTML = fun.map((f) =>
-    `<div class="fun"><span class="emoji">${f.e}</span><div><div class="big">${f.big}</div><div class="sub">${f.sub}</div></div></div>`).join("");
+  $("#funfacts").innerHTML = `<p class="career-line">That's <b>${num(t.miles / 26.219, 1)} marathons</b>, <b>${t.earth_pct}%</b> of the way around the Earth, and <b>${t.elev_everest}×</b> the height of Everest climbed.</p>`;
   const span = `${fmtDate(t.first)} – ${fmtDate(t.last)}`;
   $("#career-span").textContent = `Everything since your first logged run · ${span}`;
 }
