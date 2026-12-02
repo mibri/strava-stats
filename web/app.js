@@ -22,7 +22,7 @@ const HOVER_BG = css("--hover-bg", "#1f242d");
 const HOVER_FG = css("--hover-fg", "#e7ecf3");
 const HOVER_BORDER = css("--hover-border", "#3a424f");
 // Basemaps (keyless vector tiles + raster fallbacks) live in basemap.js → addBasemap(map).
-const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "-apple-system, Segoe UI, Roboto, sans-serif" };
+const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "Inter, -apple-system, Segoe UI, Roboto, sans-serif", size: 11.5 };
 
 const state = { runs: [], summary: null, routes: null, points: [],
   sortKey: "date", sortDir: -1, timeframe: "all", dateById: {} };
@@ -66,16 +66,25 @@ function paceAxis(values) {
   return { range: [end, start], tickvals, ticktext, gridcolor: GRID, zeroline: false };
 }
 
+// Shared chart look: hairline grid, no axis lines, small muted ticks, compact titles,
+// rounded bars, and a hover card that matches the page surfaces.
+const AXIS = () => ({ gridcolor: GRID, zeroline: false, showline: false, ticks: "", tickfont: { size: 11 },
+  title: { font: { size: 11, color: PLOT_FONT.color } }, automargin: true });
+const axisWith = (o = {}) => {
+  const a = { ...AXIS(), ...o };
+  if (typeof o.title === "string") a.title = { text: o.title, font: { size: 11, color: PLOT_FONT.color } };
+  return a;
+};
 const baseLayout = (over = {}) => ({
   paper_bgcolor: "transparent", plot_bgcolor: "transparent",
   font: PLOT_FONT, margin: { l: 56, r: 24, t: 16, b: 40 },
-  xaxis: { gridcolor: GRID, zeroline: false, ...(over.xaxis || {}) },
-  yaxis: { gridcolor: GRID, zeroline: false, ...(over.yaxis || {}) },
   legend: { orientation: "h", y: 1.12, font: { size: 11 } },
-  hovermode: "closest",
+  hovermode: "closest", barcornerradius: 3,
   hoverlabel: { bgcolor: HOVER_BG, bordercolor: HOVER_BORDER,
     font: { family: PLOT_FONT.family, color: HOVER_FG, size: 12 }, align: "left" },
   ...over,
+  xaxis: axisWith(over.xaxis), yaxis: axisWith(over.yaxis),
+  ...(over.yaxis2 ? { yaxis2: { ...axisWith(over.yaxis2), showgrid: false } } : {}),
 });
 const CONFIG = { displayModeBar: false, responsive: true };
 
@@ -214,7 +223,8 @@ function activateTab(id) {
   document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
   btn.classList.add("active");
   if (btn.scrollIntoView) btn.scrollIntoView({ block: "nearest", inline: "nearest" });   // phones: tab strip scrolls
-  $(`#${id}`).classList.add("active");
+  moveInk();
+  enterPanel($(`#${id}`));
   if (id === "map") {
     if (!mapBuilt) { buildHeatmap(); mapBuilt = true; }
     // Returning to an already-built map: the container was display:none, so Leaflet's
@@ -246,7 +256,35 @@ function route() {
   if (TABS.includes(kind)) activateTab(kind);
 }
 
+// The active tab sits on a sliding "ink" pill. It glides between tabs; on first paint and
+// on resize it jumps (no animation) so it never visibly chases the layout.
+function moveInk(instant) {
+  const nav = $("#tabs"), btn = nav && nav.querySelector(".tab.active");
+  let ink = nav && nav.querySelector(".tab-ink");
+  if (!nav || !btn) return;
+  if (!ink) { ink = document.createElement("span"); ink.className = "tab-ink no-anim"; nav.prepend(ink); instant = true; }
+  if (instant) ink.classList.add("no-anim");
+  ink.style.width = `${btn.offsetWidth}px`;
+  ink.style.transform = `translateX(${btn.offsetLeft}px)`;
+  if (instant) requestAnimationFrame(() => requestAnimationFrame(() => ink.classList.remove("no-anim")));
+}
+
+// Cards rise in, lightly staggered, each time a tab is shown.
+function enterPanel(panel) {
+  panel.classList.add("active");
+  if (reduceMotion()) return;
+  [...panel.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 8)));
+  panel.classList.remove("entering");
+  void panel.offsetWidth;
+  panel.classList.add("entering");
+  clearTimeout(panel._enterT);
+  panel._enterT = setTimeout(() => panel.classList.remove("entering"), 1000);
+}
+
 function setupTabs() {
+  moveInk(true);
+  window.addEventListener("resize", () => moveInk(true));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveInk(true));
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.onclick = () => { if (!btn.classList.contains("active")) go(`#${btn.dataset.tab}`); };
   });
@@ -350,7 +388,7 @@ function renderOverview() {
   plot("overview-mileage", [{
     type: "bar", x: w.map((d) => d.x), y: w.map((d) => d.miles),
     marker: { color: "#fc5200" }, hovertemplate: "%{x}<br>%{y:.1f} mi<extra></extra>",
-  }], { yaxis: { title: "miles", gridcolor: GRID } });
+  }], { yaxis: { title: "miles" }, bargap: 0.35 });
 
   renderGlance();
   setupCalendarMetric();
