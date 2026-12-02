@@ -17,12 +17,18 @@ const TYPE_ORDER = ["easy", "long", "workout", "recovery", "race"];
 // Theme-aware chart/map colors, read from the active CSS variables (set by the theme
 // before this script runs), so charts and tiles match light or dark mode.
 const css = (v, fb) => (getComputedStyle(document.documentElement).getPropertyValue(v).trim() || fb);
-const GRID = css("--grid", "#2a313c");
-const HOVER_BG = css("--hover-bg", "#1f242d");
-const HOVER_FG = css("--hover-fg", "#e7ecf3");
-const HOVER_BORDER = css("--hover-border", "#3a424f");
+// `let`, not `const`: switching light/dark re-reads them (readTheme) and re-renders.
+let GRID = css("--grid", "#2a313c");
+let HOVER_BG = css("--hover-bg", "#1f242d");
+let HOVER_FG = css("--hover-fg", "#e7ecf3");
+let HOVER_BORDER = css("--hover-border", "#3a424f");
 // Basemaps (keyless vector tiles + raster fallbacks) live in basemap.js → addBasemap(map).
 const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "Inter, -apple-system, Segoe UI, Roboto, sans-serif", size: 11.5 };
+function readTheme() {
+  GRID = css("--grid", GRID); HOVER_BG = css("--hover-bg", HOVER_BG);
+  HOVER_FG = css("--hover-fg", HOVER_FG); HOVER_BORDER = css("--hover-border", HOVER_BORDER);
+  PLOT_FONT.color = css("--muted", PLOT_FONT.color);
+}
 
 const state = { runs: [], summary: null, routes: null, points: [],
   sortKey: "date", sortDir: -1, timeframe: "all", dateById: {} };
@@ -234,6 +240,7 @@ function activateTab(id) {
   }
   // Records / Years render on first visit, once their panel has real width.
   drawCmpBar();
+  if (staleTheme.has(id)) { staleTheme.delete(id); rerenderPanel(id); }
   if (id === "records") renderRecords();
   if (id === "years") renderYears();
   revealPanelCharts(id);
@@ -292,6 +299,53 @@ function setupTabs() {
   const brand = $("#brand-home");
   const goHome = () => document.querySelector('.tab[data-tab="overview"]').click();
   if (brand) { brand.onclick = goHome; brand.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } }; }
+}
+
+/* ---------- light / dark, live ---------- */
+// The toggle swaps the theme in place: tokens flip, the visible tab's charts re-render
+// with the new colors (other tabs re-render when next shown), maps swap basemap style.
+// Where the View Transitions API exists the new theme is revealed as a circle growing
+// out of the toggle button.
+const staleTheme = new Set();
+function rerenderPanel(id) {
+  if (id === "overview") renderOverview(true);
+  else if (id === "progression") renderProgression();
+  else if (id === "records" && recordsBuilt) { recordsBuilt = false; renderRecords(); }
+  else if (id === "years" && yearsBuilt) { yearsBuilt = false; renderYears(); }
+}
+function rethemeAll() {
+  readTheme();
+  const cur = currentTab();
+  TABS.forEach((id) => { if (id !== cur) staleTheme.add(id); });
+  rerenderPanel(cur);
+  if (!$("#modal").classList.contains("hidden")) route();
+  if (window.Basemap) Basemap.refreshTheme();
+  // Let Plotly finish its synchronous draw before the new frame is captured.
+  return new Promise((ok) => requestAnimationFrame(() => ok()));
+}
+function setTheme(next, ev, fromOS) {
+  const root = document.documentElement;
+  if (!fromOS) try { localStorage.setItem("theme", next); } catch (e) { /* storage blocked */ }
+  const apply = () => {
+    if (next === "light") root.setAttribute("data-theme", "light"); else root.removeAttribute("data-theme");
+    return state.summary ? rethemeAll() : null;
+  };
+  const from = (ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect ? ev.currentTarget : document.querySelector(".theme-toggle"));
+  if (!document.startViewTransition || reduceMotion() || !from) { apply(); return; }
+  const r = from.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const t = document.startViewTransition(apply);
+  t.ready.then(() => root.animate(
+    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
+    { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+}
+window.setTheme = setTheme;
+// Follow the OS setting until the user picks a theme themselves.
+if (window.matchMedia) {
+  const mq = matchMedia("(prefers-color-scheme: light)");
+  const onOS = () => { let saved = null; try { saved = localStorage.getItem("theme"); } catch (e) {} if (!saved) setTheme(mq.matches ? "light" : "dark", null, true); };
+  if (mq.addEventListener) mq.addEventListener("change", onOS);
 }
 
 /* ---------- keyboard shortcuts ---------- */
@@ -361,7 +415,7 @@ function inFrame(dateStr) {
 }
 
 /* ---------- overview ---------- */
-function renderOverview() {
+function renderOverview(quiet) {
   const t = state.summary.totals;
   const stats = [
     { target: t.miles, d: 0, unit: "mi", lbl: "Total distance" },
@@ -373,7 +427,8 @@ function renderOverview() {
   $("#hero").innerHTML = stats.map((s) =>
     `<div class="stat"><div class="val"></div><div class="lbl">${s.lbl}</div></div>`).join("");
   $("#hero").querySelectorAll(".stat .val").forEach((el, i) =>
-    countUp(el, stats[i].target, stats[i].d, stats[i].unit));
+    quiet ? (el.innerHTML = `${num(stats[i].target, stats[i].d)}<span class="unit">${stats[i].unit}</span>`)
+      : countUp(el, stats[i].target, stats[i].d, stats[i].unit));
 
   const fun = [
     { e: "🌍", big: `${t.earth_pct}%`, sub: "of the way around the Earth (24,901 mi)" },
@@ -392,7 +447,7 @@ function renderOverview() {
 
   renderGlance();
   setupCalendarMetric();
-  renderPhotoStrip();
+  if (!quiet) renderPhotoStrip();
 }
 
 // The calendar can shade days by miles, time, climb or effort (summed over the day's runs).

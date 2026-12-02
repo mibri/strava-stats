@@ -126,6 +126,12 @@ a:focus-visible, button:focus-visible, .tab:focus-visible, .brand:focus-visible 
 .sample-banner .hdr-btn:hover { background: rgba(255, 255, 255, .28); color: #fff; }
 .has-sample-banner header { top: 46px; }
 
+/* Theme switch: the new theme is revealed as a growing circle (animated in JS), so the
+   default cross-fade is turned off. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+
 /* ---------- header ---------- */
 header {
   position: sticky; top: 0; z-index: 1000;
