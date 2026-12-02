@@ -378,7 +378,6 @@ function setupShortcuts() {
     if (modalOpen && state.openRunId && e.key === "c") return go(`#pick/${state.openRunId}`, true);
     if (modalOpen) return;
     if (/^[1-7]$/.test(e.key)) return go(`#${TABS[+e.key - 1]}`);
-    if (e.key === "/") { e.preventDefault(); go("#runs"); setTimeout(() => $("#run-search").focus(), 30); return; }
     if (e.key === "t") return window.toggleTheme && window.toggleTheme();
   });
 }

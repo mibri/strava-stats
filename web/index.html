@@ -51,6 +51,10 @@
         <button class="tab" data-tab="runs">Runs</button>
         <button class="tab" data-tab="map">Map</button>
       </nav>
+      <button class="hdr-btn search-btn" type="button" id="search-btn" title="Search runs and commands" aria-label="Search runs and commands">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span class="search-lbl">Search</span><kbd><span class="mod-key">Ctrl</span>K</kbd>
+      </button>
       <button class="hdr-btn icon theme-toggle" type="button" onclick="toggleTheme(event)" title="Toggle light / dark" aria-label="Toggle light or dark mode"><span class="ic-sun">☀</span><span class="ic-moon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="currentColor"/></svg></span></button>
       <button class="hdr-btn icon" type="button" id="help-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
       <a class="hdr-btn" href="import.html" title="Import a different export or clear data">↻ Import</a>
@@ -305,6 +309,19 @@
     <div class="lb-cap" id="lb-cap"></div>
   </div>
 
+  <!-- COMMAND PALETTE (palette.js) -->
+  <div id="palette" class="palette hidden" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="pal-box">
+      <div class="pal-input">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="pal-q" type="text" placeholder="Search runs, tabs, actions…  try “long nov” or “10 mi”" autocomplete="off" spellcheck="false" aria-controls="pal-list" />
+        <kbd>esc</kbd>
+      </div>
+      <div id="pal-list" class="pal-list" role="listbox"></div>
+      <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
+    </div>
+  </div>
+
   <!-- COMPARE SELECTION BAR (runs table compare mode) -->
   <div id="cmp-bar" class="cmp-bar hidden" role="status"></div>
 
@@ -315,7 +332,7 @@
       <h2>Keyboard shortcuts</h2>
       <table class="keys"><tbody>
         <tr><td><kbd>1</kbd>–<kbd>7</kbd></td><td>Switch tab</td></tr>
-        <tr><td><kbd>/</kbd></td><td>Search runs</td></tr>
+        <tr><td><kbd><span class="mod-key">Ctrl</span></kbd> <kbd>K</kbd> or <kbd>/</kbd></td><td>Search runs, tabs and actions</td></tr>
         <tr><td><kbd>t</kbd></td><td>Toggle light / dark</td></tr>
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>In a run: previous / next run</td></tr>
         <tr><td><kbd>c</kbd></td><td>In a run: compare with…</td></tr>
@@ -377,6 +394,7 @@
   <script src="block.js"></script>
   <script src="home.js"></script>
   <script src="takeaways.js"></script>
+  <script src="palette.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

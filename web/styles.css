@@ -969,3 +969,39 @@ a.chip:hover, button.chip:hover { border-color: var(--muted); transform: transla
 /* Records → Career */
 .career-grid { margin: 12px 0 10px; }
 .career-grid .stat { background: var(--bg-elev2); border-color: transparent; box-shadow: none; }
+
+/* =========================================================================
+   Command palette (web/palette.js)
+   ========================================================================= */
+.search-btn { padding: 0 8px 0 10px; gap: 7px; }
+.search-btn kbd { margin-left: 6px; }
+@media (max-width: 1100px) { .search-btn .search-lbl, .search-btn kbd { display: none; } .search-btn { width: 34px; padding: 0; } }
+.palette { position: fixed; inset: 0; z-index: 2500; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px;
+  background: rgba(5, 6, 8, .5); backdrop-filter: blur(2px); animation: overlay-in .15s ease; }
+:root[data-theme="light"] .palette { background: rgba(15, 18, 23, .22); }
+.palette.hidden { display: none; }
+.palette.closing { animation: overlay-out .14s ease forwards; }
+.pal-box { width: min(640px, 100%); max-height: 70vh; display: flex; flex-direction: column; background: var(--bg-elev); border: 1px solid var(--border-strong);
+  border-radius: 16px; box-shadow: var(--shadow-pop); overflow: hidden; animation: pal-in .22s var(--ease-out); }
+.palette.closing .pal-box { animation: pal-out .14s ease forwards; }
+@keyframes pal-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+@keyframes pal-out { to { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.pal-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.pal-input input { flex: 1; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 2px 0 !important;
+  font-size: 16px !important; color: var(--text); }
+.pal-list { overflow-y: auto; padding: 6px; }
+.pal-group { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; padding: 10px 10px 4px; }
+.pal-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: var(--text); background: transparent;
+  border: 0; border-radius: 10px; padding: 8px 10px; cursor: pointer; }
+.pal-item.sel { background: var(--bg-elev2); box-shadow: inset 2px 0 0 var(--accent); }
+.pal-ic { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 7px; background: var(--bg-elev2); font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.pal-item.sel .pal-ic { background: var(--bg-elev3); color: var(--text); }
+.pal-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; margin: 0 8px 0 9px; }
+.pal-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pal-main b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-main .muted { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-num { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; font-size: 13px; }
+.pal-num small { color: var(--muted); font-weight: 500; font-size: 11.5px; }
+.pal-empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 13px; }
+.pal-foot { display: flex; gap: 16px; padding: 9px 16px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
+.pal-foot kbd { font-size: 10.5px; padding: 0 4px; min-width: 18px; margin-right: 3px; }
