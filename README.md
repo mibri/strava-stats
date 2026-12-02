@@ -5,11 +5,12 @@ Three parts:
 
 1. **Pipeline** (`pipeline/`) — cleans the raw export, keeps runs only, derives
    metrics, and writes tidy JSON the dashboard and coach read.
-2. **Dashboard** (`web/`) — a local web app: a Home view of this week, a Training tab
-   that plans a block to race day and tracks it (targets, paces, readiness), trends with
-   plain-English takeaways, records, year-over-year, a run explorer with run-vs-run
-   comparison, route maps, and ⌘K search. See [`docs/FEATURES.md`](docs/FEATURES.md) for
-   a tour of every view.
+2. **Dashboard** (`web/`) — a local web app in four tabs: **Today** (your training block
+   drawn as a season profile, this week, predicted time, training paces, the plan),
+   **Fitness** (trends with plain-English takeaways), **Records** (bests, streaks, years) and
+   **Runs** (list, calendar and map). ⌘K searches everything. See
+   [`docs/FEATURES.md`](docs/FEATURES.md) for a tour and [`docs/DESIGN.md`](docs/DESIGN.md)
+   for the design language every view and chart follows.
 3. **Coach** (`coach/` + `/coach`) — an LLM running coach that reads your full
    history. Runs through Claude Code on your subscription (no API key needed).
 
@@ -47,7 +48,7 @@ The coach reads:
 - `coach/goal.md` — your goal & constraints (**edit this by hand** when they change)
 - `coach/coach_context.md` — auto-generated training brief (rebuilt by the pipeline)
 - `coach/plan.json` — the training plan it writes when you ask (gitignored); the
-  dashboard's Training and Home tabs show it against what you actually ran
+  dashboard's Today tab shows it against what you actually ran
 - `coach/conversations/` — a log it appends to, so it remembers past advice
 - the full `data/clean/` dataset for deeper questions
 
@@ -99,7 +100,7 @@ See the API-policy note in [`ROADMAP.md`](ROADMAP.md) before feeding API data to
 No API key needed. Maps use free [OpenFreeMap](https://openfreemap.org) vector tiles
 (Positron in light mode, Dark in dark mode), drawn by MapLibre GL inside Leaflet. If WebGL
 is unavailable or the style can't load, they fall back to Esri's keyless gray canvas tiles,
-then to plain OpenStreetMap. The map page also has a **Map style** picker: Clean (the
+then to plain OpenStreetMap. The map (Runs → Map) also has a **Map style** picker: Clean (the
 default), Streets (OpenStreetMap) and Satellite (Esri imagery). The choice applies to every
 map and is remembered per browser. All of this lives in `web/basemap.js`.
 
