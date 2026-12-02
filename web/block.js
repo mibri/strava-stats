@@ -133,7 +133,7 @@ function renderBlockHero(B) {
   el.innerHTML = `
     <div class="bh-top">
       <div class="bh-id">
-        <div class="eyebrow">${B.demo ? "Demo block · " : "Training block · "}${DIST_NAME[B.distance] || B.distance}</div>
+        <div class="eyebrow">${B.demo ? "Demo block · " : "Training block · "}${DIST_NAME[B.distance] || B.distance}${B.weeks.some((w) => w.coach) ? ` · <span class="coach-tag" title="Weekly targets from coach/plan.json">coach plan</span>` : ""}</div>
         <h2 class="bh-name">${escapeHtml(B.name || `${DIST_NAME[B.distance]} on ${fmtDate(B.date)}`)}</h2>
         <div class="bh-date">${raceDow}, ${fmtDate(B.date)}${B.goalS ? ` · goal <b>${fmtDur(B.goalS)}</b> <span class="muted">(${fmtPace(goalPace)}/mi)</span>` : ""}</div>
       </div>
@@ -278,7 +278,7 @@ function renderWeekCard(el, B) {
       <div class="wk-dow">${d} <span>${+date.slice(8)}</span></div>
       <div class="wk-runs">${dr.map((r) => `<button class="wk-run" data-id="${r.id}" style="--c:${TYPE_COLORS[r.type] || "#888"}" title="${escapeHtml(r.name)} · ${r.type}">
           <b>${num(r.distance_mi, 1)}</b><small>mi</small><i>${r.type}</i></button>`).join("") ||
-        (planned ? `<div class="wk-planned" title="Planned">${escapeHtml(planned)}</div>` : date < today ? `<div class="wk-rest">rest</div>` : "")}</div>
+        (planned ? `<div class="wk-planned${date < today ? " missed" : ""}" title="${date < today ? "Planned, not run" : "Planned"}">${escapeHtml(planned)}</div>` : date < today ? `<div class="wk-rest">rest</div>` : "")}</div>
     </div>`;
   }).join("");
 
@@ -344,7 +344,7 @@ function drawBlockChart(B) {
       marker: { color: css("--faint", "#5d636e") }, hovertemplate: "Week of %{x|%b %d}<br>%{y:.1f} mi<extra>before the block</extra>" },
     { type: "bar", name: "plan", x: B.weeks.map(mid), y: B.weeks.map((w) => w.target_mi), width: W,
       marker: { color: "rgba(0,0,0,0)", line: { color: css("--muted", "#8b919c"), width: 1.2 } },
-      customdata: B.weeks.map((w) => `${w.phase}${w.cutback ? " · cutback" : ""} · long ${w.long_mi} mi`),
+      customdata: B.weeks.map((w) => `${w.phase}${w.cutback ? " · cutback" : ""} · long ${w.long_mi} mi${w.note ? `<br>${escapeHtml(w.note).slice(0, 80)}` : ""}`),
       hovertemplate: "Week of %{x|%b %d}<br>plan %{y} mi<br>%{customdata}<extra></extra>" },
     { type: "bar", name: "actual", x: B.weeks.map(mid), y: B.actual.map((a, i) => (B.weeks[i].start > B.today ? null : a.miles)), width: W * 0.62,
       marker: { color: colors, opacity: B.weeks.map((_, i) => (i === B.cur ? 0.75 : 1)) },
@@ -532,3 +532,29 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-act='edit']");
   if (a) { e.preventDefault(); openBlockDialog(); }
 });
+
+/* =================== coach plan (local mode) ===================
+ * If coach/plan.json exists (written by /coach, gitignored), it can supply the race and
+ * per-week targets, notes and day-by-day sessions. Schema: coach/plan.example.json.
+ *   - race: used when you haven't set a block in this browser.
+ *   - weeks[]: matched to the block's weeks by their Monday; miles / long override the
+ *     generated targets, note and days show on This week and in the plan table. */
+window.coachBlock = () => {
+  const p = state.coachPlan;
+  if (!p || !p.race || !p.race.date || !p.race.distance) return null;
+  return { ...p.race, fromCoach: true };
+};
+window.applyCoachPlan = (weeks) => {
+  const p = state.coachPlan;
+  if (!p || !Array.isArray(p.weeks) || !p.weeks.length) return weeks;
+  const byMon = new Map(p.weeks.filter((w) => w && w.start).map((w) => [Training.mondayOf(w.start), w]));
+  return weeks.map((w) => {
+    const c = byMon.get(w.start);
+    if (!c) return w;
+    return { ...w, coach: true,
+      target_mi: c.miles != null && isFinite(+c.miles) ? +c.miles : w.target_mi,
+      long_mi: c.long != null && isFinite(+c.long) ? +c.long : w.long_mi,
+      phase: c.phase && PHASE_COLORS[c.phase] ? c.phase : w.phase,
+      note: c.note || w.note, days: c.days || w.days };
+  });
+};

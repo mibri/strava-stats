@@ -150,6 +150,9 @@ async function boot() {
     } catch (e) { /* photos are optional */ }
   }
   runs.forEach((r) => { const d = r.date.slice(0, 10); if (!state.dateById[d]) state.dateById[d] = r.id; });
+  // Local mode: a training plan the coach wrote (coach/plan.json, gitignored). Optional.
+  state.coachPlan = SAMPLE ? null : await fetch("../coach/plan.json", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
   renderHome();
   setupTimeframe();
