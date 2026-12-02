@@ -151,7 +151,7 @@ async function boot() {
   }
   runs.forEach((r) => { const d = r.date.slice(0, 10); if (!state.dateById[d]) state.dateById[d] = r.id; });
 
-  renderOverview();
+  renderHome();
   setupTimeframe();
   renderProgression();
   renderRuns();
@@ -176,15 +176,15 @@ const revealedPanels = new Set();
 function setupChartReveals() {
   if (reduceMotion()) return;
   document.querySelectorAll(".chart").forEach((c) => c.classList.add("chart-pending"));
-  // Reveal the panel active at load (overview) once its hidden state has actually painted.
-  requestAnimationFrame(() => requestAnimationFrame(() => revealPanelCharts("overview")));
+  // Reveal the panel active at load (home) once its hidden state has actually painted.
+  requestAnimationFrame(() => requestAnimationFrame(() => revealPanelCharts("home")));
 }
 
 function revealPanelCharts(panelId) {
   if (reduceMotion()) return;
   const charts = document.querySelectorAll(`#${panelId} .chart`);
   if (!charts.length) return;
-  if (panelId !== "overview") {
+  if (panelId !== "home") {
     if (revealedPanels.has(panelId)) return;
     revealedPanels.add(panelId);
     charts.forEach((el) => {
@@ -218,9 +218,10 @@ function showSampleBanner() {
 // Every view has a URL: #<tab>, #run/<id>, #compare/<idA>/<idB>. Tabs push history so
 // Back walks through them; the run/compare modal is a history entry of its own, so Back
 // closes it (and the ✕ button is just "Back" when we opened it).
-const TABS = ["overview", "training", "progression", "records", "years", "runs", "map"];
+const TABS = ["home", "training", "progression", "records", "years", "runs", "map"];
+const TAB_ALIASES = { overview: "home" };          // old links keep working
 let mapBuilt = false, modalPushed = false;
-const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "overview";
+const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "home";
 
 function activateTab(id) {
   const btn = document.querySelector(`.tab[data-tab="${id}"]`);
@@ -261,7 +262,8 @@ function route() {
   if (kind === "pick" && a) { showModal(); return renderComparePicker(a); }
   hideModal();
   modalPushed = false;
-  if (TABS.includes(kind)) activateTab(kind);
+  const tab = TAB_ALIASES[kind] || kind;
+  if (TABS.includes(tab)) activateTab(tab);
 }
 
 // The active tab sits on a sliding "ink" pill. It glides between tabs; on first paint and
@@ -298,7 +300,7 @@ function setupTabs() {
   });
   // Clicking the logo/wordmark returns to the Overview tab.
   const brand = $("#brand-home");
-  const goHome = () => document.querySelector('.tab[data-tab="overview"]').click();
+  const goHome = () => document.querySelector('.tab[data-tab="home"]').click();
   if (brand) { brand.onclick = goHome; brand.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } }; }
 }
 
@@ -309,7 +311,7 @@ function setupTabs() {
 // out of the toggle button.
 const staleTheme = new Set();
 function rerenderPanel(id) {
-  if (id === "overview") renderOverview(true);
+  if (id === "home") renderHome(true);
   else if (id === "progression") renderProgression();
   else if (id === "training" && trainingBuilt) renderTraining();
   else if (id === "records" && recordsBuilt) { recordsBuilt = false; renderRecords(); }
@@ -416,42 +418,7 @@ function inFrame(dateStr) {
   return d >= cutoff();
 }
 
-/* ---------- overview ---------- */
-function renderOverview(quiet) {
-  const t = state.summary.totals;
-  const stats = [
-    { target: t.miles, d: 0, unit: "mi", lbl: "Total distance" },
-    { target: t.runs, d: 0, unit: "", lbl: "Runs logged" },
-    { target: t.hours, d: 0, unit: "h", lbl: "Time on feet" },
-    { target: t.elev_ft, d: 0, unit: "ft", lbl: "Elevation climbed" },
-    { target: t.calories / 1000, d: 1, unit: "k", lbl: "Calories burned" },
-  ];
-  $("#hero").innerHTML = stats.map((s) =>
-    `<div class="stat"><div class="val"></div><div class="lbl">${s.lbl}</div></div>`).join("");
-  $("#hero").querySelectorAll(".stat .val").forEach((el, i) =>
-    quiet ? (el.innerHTML = `${num(stats[i].target, stats[i].d)}<span class="unit">${stats[i].unit}</span>`)
-      : countUp(el, stats[i].target, stats[i].d, stats[i].unit));
-
-  const fun = [
-    { e: "🌍", big: `${t.earth_pct}%`, sub: "of the way around the Earth (24,901 mi)" },
-    { e: "🏔️", big: `${t.elev_everest}×`, sub: "the height of Mt. Everest climbed" },
-    { e: "🍔", big: `${num(t.calories / 540)}`, sub: "Big Macs worth of calories torched" },
-    { e: "🔁", big: `${num(t.miles / 26.219, 1)}`, sub: "marathons of total distance" },
-  ];
-  $("#funfacts").innerHTML = fun.map((f) =>
-    `<div class="fun"><span class="emoji">${f.e}</span><div><div class="big">${f.big}</div><div class="sub">${f.sub}</div></div></div>`).join("");
-
-  const w = state.summary.weekly;
-  plot("overview-mileage", [{
-    type: "bar", x: w.map((d) => d.x), y: w.map((d) => d.miles),
-    marker: { color: "#fc5200" }, hovertemplate: "%{x}<br>%{y:.1f} mi<extra></extra>",
-  }], { yaxis: { title: "miles" }, bargap: 0.35 });
-
-  renderGlance();
-  setupCalendarMetric();
-  if (!quiet) renderPhotoStrip();
-}
-
+/* ---------- home: calendar + photos (the rest of Home is in home.js) ---------- */
 // The calendar can shade days by miles, time, climb or effort (summed over the day's runs).
 const CAL_METRICS = {
   miles: { label: "Miles", hint: "Daily miles", f: (r) => r.distance_mi || 0, fmt: (v) => `${v.toFixed(1)} mi` },
@@ -495,6 +462,7 @@ function renderCalendar() {
   const years = [...new Set(days.map((d) => d.date.slice(0, 4)))].sort().reverse();
   const dow = ["M", "", "W", "", "F", "", ""];
   const today = new Date();
+  const todayKey = todayStr();
 
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   // Sweep timing: each week-column lights up CAL_COL_STEP after the previous, and each
@@ -510,7 +478,7 @@ function renderCalendar() {
       if (d.getFullYear() != yr || d > today) { cells.push(`<div class="cal-cell future" style="--cal-d:${delay}ms"></div>`); continue; }
       const k = iso(d); const mi = byDate[k] || 0;
       const click = state.dateById[k] ? ` data-id="${state.dateById[k]}"` : "";
-      cells.push(`<div class="cal-cell${mi > 0 ? " has" : ""}"${click} title="${k}: ${M.fmt(mi)}" style="--cal-d:${delay}ms;background:${color(mi)}"></div>`);
+      cells.push(`<div class="cal-cell${mi > 0 ? " has" : ""}${k === todayKey ? " today" : ""}"${click} title="${k}: ${M.fmt(mi)}" style="--cal-d:${delay}ms;background:${color(mi)}"></div>`);
     }
     const ncols = Math.round(cells.length / 7);
     // place each month label at the week-column where its 1st falls

@@ -31,7 +31,7 @@
 </head>
 <body>
   <header>
-    <div class="brand" id="brand-home" role="button" tabindex="0" title="Back to overview">
+    <div class="brand" id="brand-home" role="button" tabindex="0" title="Home">
       <span class="mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M3 17c3.5 0 3.5-7 7-7s3.5 5 6 5 4-9 4-9" stroke="currentColor"
@@ -43,7 +43,7 @@
     </div>
     <div class="nav-wrap">
       <nav id="tabs">
-        <button class="tab active" data-tab="overview">Overview</button>
+        <button class="tab active" data-tab="home">Home</button>
         <button class="tab" data-tab="training">Training</button>
         <button class="tab" data-tab="progression">Progression</button>
         <button class="tab" data-tab="records">Records</button>
@@ -58,13 +58,21 @@
   </header>
 
   <main>
-    <!-- OVERVIEW -->
-    <section id="overview" class="panel active">
-      <div id="hero" class="stat-grid"></div>
-      <div class="card" id="glance"></div>
+    <!-- HOME (rendered by home.js) -->
+    <section id="home" class="panel active">
+      <div class="home-head" id="home-head"></div>
+      <div class="card" id="home-week"></div>
+      <div class="home-grid">
+        <div class="card" id="home-recent"></div>
+        <div class="home-side">
+          <div class="card" id="glance"></div>
+          <div class="card" id="home-form"></div>
+        </div>
+      </div>
       <div class="card">
-        <h2>Mileage by week</h2>
-        <div id="overview-mileage" class="chart wipe"></div>
+        <div class="card-head"><div><h2>Weekly mileage</h2><p class="hint">Miles per week with your 4-week average<span id="home-mi-plan"></span>.</p></div>
+          <div class="pr-controls" id="home-mi-range"></div></div>
+        <div id="overview-mileage" class="chart wipe" style="height:280px"></div>
       </div>
       <div class="card">
         <div class="card-head">
@@ -74,12 +82,8 @@
         </div>
         <div id="calendar"></div>
       </div>
-      <div class="card">
-        <h2>For fun</h2>
-        <div id="funfacts" class="fun-grid"></div>
-      </div>
       <div class="card" id="photos-card">
-        <h2>📷 From the road</h2>
+        <h2>From the road</h2>
         <p class="hint">Click a photo to open the run.</p>
         <div id="photo-strip" class="photo-strip"></div>
       </div>
@@ -117,6 +121,12 @@
 
     <!-- RECORDS -->
     <section id="records" class="panel">
+      <div class="card career">
+        <h2>Career</h2>
+        <p class="hint" id="career-span"></p>
+        <div id="hero" class="stat-grid career-grid"></div>
+        <div id="funfacts" class="fun-grid"></div>
+      </div>
       <div class="card">
         <h2>🏆 Trophy case</h2>
         <p class="hint">Your fastest time at every distance — pulled from the best stretch of any run, not just races. Click one to open that run.</p>
@@ -353,6 +363,7 @@
   <script src="compare.js"></script>
   <script src="training.js"></script>
   <script src="block.js"></script>
+  <script src="home.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
