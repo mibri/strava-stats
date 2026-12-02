@@ -45,7 +45,7 @@
       <nav id="tabs">
         <button class="tab active" data-tab="home">Home</button>
         <button class="tab" data-tab="training">Training</button>
-        <button class="tab" data-tab="progression">Progression</button>
+        <button class="tab" data-tab="trends">Trends</button>
         <button class="tab" data-tab="records">Records</button>
         <button class="tab" data-tab="years">Years</button>
         <button class="tab" data-tab="runs">Runs</button>
@@ -92,31 +92,43 @@
     <!-- TRAINING (rendered by block.js) -->
     <section id="training" class="panel"></section>
 
-    <!-- PROGRESSION -->
-    <section id="progression" class="panel">
+    <!-- TRENDS -->
+    <section id="trends" class="panel">
       <div class="timeframe-bar">
-        <span class="tf-label">Timeframe</span>
         <div class="pr-controls" id="timeframe-controls"></div>
-        <span class="tf-label">or</span>
         <input type="date" id="tf-start" aria-label="start date" />
         <span class="tf-label">→</span>
         <input type="date" id="tf-end" aria-label="end date" />
         <span class="tf-spacer"></span>
-        <span class="hint" style="margin:0">Click any dot to open that run.</span>
+        <nav class="sec-nav" id="sec-nav" aria-label="Sections">
+          <a href="#t-volume" data-sec="t-volume">Volume</a><a href="#t-eff" data-sec="t-eff">Efficiency</a><a href="#t-speed" data-sec="t-speed">Speed</a><a href="#t-form" data-sec="t-form">Form</a><a href="#t-habits" data-sec="t-habits">Habits</a>
+        </nav>
       </div>
-      <div class="card"><h2>Weekly volume</h2><p class="hint">Miles per week, with a 4-week average.</p><div id="chart-volume" class="chart wipe"></div></div>
-      <div class="card"><h2>Fitness, fatigue &amp; form<span class="info" data-tip="Fitness (CTL) = 42-day average of daily training load. Fatigue (ATL) = 7-day average. Form (TSB) = Fitness − Fatigue: positive means fresh, strongly negative means a heavy load block.">i</span></h2><p class="hint">Fitness, fatigue and form over time.</p><div id="chart-fitness" class="chart"></div></div>
-      <div class="card"><h2>Training-load balance<span class="info" data-tip="Acute-to-chronic workload ratio: the last 7 days of load divided by the prior 28-day weekly average. 0.8–1.3 (green band) is balanced; above ~1.5 (red) is a sharp spike in load.">i</span></h2><p class="hint">Recent load vs. your norm.</p><div id="chart-acwr" class="chart"></div></div>
-      <div class="card"><h2>Aerobic efficiency<span class="info" data-tip="Speed divided by average heart rate on easy and long runs. A rising trend means you're covering ground faster at the same heart rate.">i</span></h2><p class="hint">Pace per heartbeat on easy runs.</p><div id="chart-ef" class="chart"></div></div>
-      <div class="card"><h2>Hill fitness<span class="info" data-tip="Grade-adjusted speed divided by heart rate, on runs with notable climbing. A rising trend means you're climbing more efficiently at the same effort.">i</span></h2><p class="hint">Climbing efficiency on hilly runs.</p><div id="chart-hill" class="chart"></div></div>
-      <div class="card"><h2>Pace by run type</h2><p class="hint">Pace over time, split by run type.</p><div class="chart-controls" id="pace-controls"></div><div id="chart-pace" class="chart"></div></div>
-      <div class="card"><h2>Aerobic durability<span class="info" data-tip="Aerobic decoupling (Pa:HR): how much your heart-rate-to-pace ratio drifts between the first and second half of a long run. Lower is better — under ~5% indicates strong endurance.">i</span></h2><p class="hint">Heart-rate drift on long runs.</p><div id="chart-decoup" class="chart"></div></div>
-      <div class="card"><h2>Cadence</h2><p class="hint">Steps per minute over time.</p><div id="chart-cadence" class="chart"></div></div>
-      <div class="card"><h2>Heat &amp; pace</h2><p class="hint">Easy-run pace vs. temperature.</p><div id="chart-temp" class="chart"></div></div>
-      <div class="card"><h2>Race times<span class="info" data-tip="Orange = your actual best efforts. Green = your potential — what you could run at each distance. It converts your fastest nearby efforts to this distance (Riegel, personalized to your endurance curve) and keeps the best, using only efforts within 4× the distance so the marathon comes from your long runs. It sits at your PB where that distance is your strength and beats it where another distance implies headroom — never slower than a time you've run. Yellow dashed = goal.">i</span></h2><p class="hint">Your bests vs. predicted — pick a distance.</p><div class="pr-controls" id="race-controls"></div><div id="chart-races" class="chart"></div></div>
-      <div class="card"><h2>When you run</h2><p class="hint">Runs by day of week and time of day.</p><div class="dual-chart"><div id="chart-dow" class="chart half wipe"></div><div id="chart-hour" class="chart half wipe"></div></div></div>
-      <div class="card"><h2>Heart-rate zones<span class="info" data-tip="Each run's time is bucketed by its average heart rate as a percent of estimated max: Z1 under 60%, Z2 60–70%, Z3 70–80%, Z4 80–90%, Z5 90%+.">i</span></h2><p class="hint">Time spent in each zone.</p><div id="chart-zones" class="chart wipe"></div></div>
-      <div class="card"><h2>Easy / hard balance</h2><p class="hint">Share of runs by type.</p><div id="chart-balance" class="chart"></div></div>
+      <section class="t-sec" id="t-volume">
+        <div class="sec-head"><h3>Volume &amp; load</h3><p>How much you're running, and whether the load is building sensibly.</p></div>
+        <div class="card"><h2>Weekly volume</h2><p class="hint">Miles per week, with a 4-week average.</p><p class="takeaway" data-for="chart-volume"></p><div id="chart-volume" class="chart wipe"></div></div>
+        <div class="card"><h2>Fitness, fatigue &amp; form<span class="info" data-tip="Fitness (CTL) = 42-day average of daily training load. Fatigue (ATL) = 7-day average. Form (TSB) = Fitness − Fatigue: positive means fresh, strongly negative means a heavy load block.">i</span></h2><p class="hint">Fitness, fatigue and form over time.</p><p class="takeaway" data-for="chart-fitness"></p><div id="chart-fitness" class="chart"></div></div>
+        <div class="card"><h2>Training-load balance<span class="info" data-tip="Acute-to-chronic workload ratio: the last 7 days of load divided by the prior 28-day weekly average. 0.8–1.3 (green band) is balanced; above ~1.5 (red) is a sharp spike in load.">i</span></h2><p class="hint">Recent load vs. your norm.</p><p class="takeaway" data-for="chart-acwr"></p><div id="chart-acwr" class="chart" style="height:260px"></div></div>
+      </section>
+      <section class="t-sec" id="t-eff">
+        <div class="sec-head"><h3>Efficiency</h3><p>Your aerobic engine: more speed for the same heart rate means you're getting fitter.</p></div>
+        <div class="card"><h2>Aerobic efficiency<span class="info" data-tip="Speed divided by average heart rate on easy and long runs. A rising trend means you're covering ground faster at the same heart rate.">i</span></h2><p class="hint">Pace per heartbeat on easy runs.</p><p class="takeaway" data-for="chart-ef"></p><div id="chart-ef" class="chart"></div></div>
+        <div class="grid-2"><div class="card"><h2>Hill fitness<span class="info" data-tip="Grade-adjusted speed divided by heart rate, on runs with notable climbing. A rising trend means you're climbing more efficiently at the same effort.">i</span></h2><p class="hint">Climbing efficiency on hilly runs.</p><p class="takeaway" data-for="chart-hill"></p><div id="chart-hill" class="chart" style="height:280px"></div></div><div class="card"><h2>Aerobic durability<span class="info" data-tip="Aerobic decoupling (Pa:HR): how much your heart-rate-to-pace ratio drifts between the first and second half of a long run. Lower is better — under ~5% indicates strong endurance.">i</span></h2><p class="hint">Heart-rate drift on long runs.</p><p class="takeaway" data-for="chart-decoup"></p><div id="chart-decoup" class="chart" style="height:280px"></div></div></div>
+      </section>
+      <section class="t-sec" id="t-speed">
+        <div class="sec-head"><h3>Speed</h3><p>Race predictions from your fitness, and how your paces are moving.</p></div>
+        <div class="card"><h2>Race times<span class="info" data-tip="Orange = your actual best efforts. Green = your potential — what you could run at each distance. It converts your fastest nearby efforts to this distance (Riegel, personalized to your endurance curve) and keeps the best, using only efforts within 4× the distance so the marathon comes from your long runs. Dashed = your training block's goal, when the distance matches.">i</span></h2><p class="hint">Your bests vs. predicted — pick a distance.</p><p class="takeaway" data-for="chart-races"></p><div class="pr-controls" id="race-controls"></div><div id="chart-races" class="chart"></div></div>
+        <div class="card"><h2>Pace by run type</h2><p class="hint">Pace over time, split by run type.</p><p class="takeaway" data-for="chart-pace"></p><div class="chart-controls" id="pace-controls"></div><div id="chart-pace" class="chart"></div></div>
+      </section>
+      <section class="t-sec" id="t-form">
+        <div class="sec-head"><h3>Form &amp; conditions</h3><p>Running mechanics and the weather's toll.</p></div>
+        <div class="grid-2"><div class="card"><h2>Cadence</h2><p class="hint">Steps per minute over time.</p><p class="takeaway" data-for="chart-cadence"></p><div id="chart-cadence" class="chart" style="height:280px"></div></div><div class="card"><h2>Heat &amp; pace</h2><p class="hint">Pace vs. temperature, by run type.</p><p class="takeaway" data-for="chart-temp"></p><div id="chart-temp" class="chart" style="height:280px"></div></div></div>
+      </section>
+      <section class="t-sec" id="t-habits">
+        <div class="sec-head"><h3>Habits</h3><p>When you run, how hard, and the mix.</p></div>
+        <div class="card"><h2>When you run</h2><p class="hint">Runs by day of week and time of day.</p><p class="takeaway" data-for="chart-dow"></p><div class="dual-chart"><div id="chart-dow" class="chart half wipe"></div><div id="chart-hour" class="chart half wipe"></div></div></div>
+        <div class="grid-2"><div class="card"><h2>Heart-rate zones<span class="info" data-tip="Each run's time is bucketed by its average heart rate as a percent of estimated max: Z1 under 60%, Z2 60–70%, Z3 70–80%, Z4 80–90%, Z5 90%+.">i</span></h2><p class="hint">Time spent in each zone.</p><p class="takeaway" data-for="chart-zones"></p><div id="chart-zones" class="chart wipe" style="height:260px"></div></div><div class="card"><h2>Easy / hard balance</h2><p class="hint">Share of runs by type.</p><p class="takeaway" data-for="chart-balance"></p><div id="chart-balance" class="chart" style="height:260px"></div></div></div>
+      </section>
     </section>
 
     <!-- RECORDS -->
@@ -364,6 +376,7 @@
   <script src="training.js"></script>
   <script src="block.js"></script>
   <script src="home.js"></script>
+  <script src="takeaways.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

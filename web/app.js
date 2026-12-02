@@ -218,8 +218,8 @@ function showSampleBanner() {
 // Every view has a URL: #<tab>, #run/<id>, #compare/<idA>/<idB>. Tabs push history so
 // Back walks through them; the run/compare modal is a history entry of its own, so Back
 // closes it (and the ✕ button is just "Back" when we opened it).
-const TABS = ["home", "training", "progression", "records", "years", "runs", "map"];
-const TAB_ALIASES = { overview: "home" };          // old links keep working
+const TABS = ["home", "training", "trends", "records", "years", "runs", "map"];
+const TAB_ALIASES = { overview: "home", progression: "trends" };          // old links keep working
 let mapBuilt = false, modalPushed = false;
 const currentTab = () => (document.querySelector(".tab.active") || {}).dataset?.tab || "home";
 
@@ -312,7 +312,7 @@ function setupTabs() {
 const staleTheme = new Set();
 function rerenderPanel(id) {
   if (id === "home") renderHome(true);
-  else if (id === "progression") renderProgression();
+  else if (id === "trends") renderProgression();
   else if (id === "training" && trainingBuilt) renderTraining();
   else if (id === "records" && recordsBuilt) { recordsBuilt = false; renderRecords(); }
   else if (id === "years" && yearsBuilt) { yearsBuilt = false; renderYears(); }
@@ -644,10 +644,13 @@ function renderProgression() {
   pts.forEach((p) => (counts[p.type] = (counts[p.type] || 0) + 1));
   const order = ["easy", "long", "recovery", "workout", "race"].filter((t) => counts[t]);
   Plotly.newPlot("chart-balance", [{
-    type: "pie", hole: 0.6, labels: order, values: order.map((t) => counts[t]),
-    marker: { colors: order.map((t) => TYPE_COLORS[t]) }, textinfo: "label+percent",
+    type: "pie", hole: 0.62, labels: order, values: order.map((t) => counts[t]), sort: false,
+    marker: { colors: order.map((t) => TYPE_COLORS[t]), line: { color: css("--bg-elev", "#121419"), width: 2 } }, textinfo: "label+percent",
     hovertemplate: "%{label}: %{value} runs<extra></extra>",
   }], { ...baseLayout(), margin: { l: 10, r: 10, t: 10, b: 10 }, showlegend: false }, CONFIG);
+
+  renderTakeaways(pts, w, fit);
+  setupSectionNav();
 }
 
 function drawEF(id, pts, key, ytitle) {
@@ -731,14 +734,15 @@ function drawPaceChart() {
 }
 
 const RACE_DISTS = ["1 mi", "5k", "10k", "Half", "Marathon"];
-const RACE_GOALS = { Marathon: 3 * 3600 + 45 * 60 }; // sub-3:45
 let raceDist = null;
 function drawRaces() {
   const prog = state.summary.pr_progression || {};
   const proj = state.summary.projections || {};
   const dists = RACE_DISTS.filter((d) => (prog[d] && prog[d].length) || (proj[d] && proj[d].length));
   if (!dists.length) return;
-  if (!raceDist || !dists.includes(raceDist)) raceDist = dists.includes("Marathon") ? "Marathon" : dists[dists.length - 1];
+  // The goal line and default distance come from your training block, if you have one.
+  const B = typeof currentBlock === "function" ? currentBlock() : null;
+  if (!raceDist || !dists.includes(raceDist)) raceDist = B && dists.includes(B.distance) ? B.distance : dists.includes("Marathon") ? "Marathon" : dists[dists.length - 1];
 
   $("#race-controls").innerHTML = dists.map((d) =>
     `<button class="${d === raceDist ? "active" : ""}" data-d="${d}">${d}</button>`).join("");
@@ -750,7 +754,7 @@ function drawRaces() {
   // projection is a fitness MODEL over time — plot it directly (it rises/falls with
   // fitness), not as a cumulative best, so it doesn't just trace the PBs.
   const projAll = (proj[raceDist] || []).filter((p) => inFrame(p.date)).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const GOAL = RACE_GOALS[raceDist] || null;
+  const GOAL = B && B.goalS && B.distance === raceDist ? B.goalS : null;
 
   const traces = [];
   if (efforts.length) {
@@ -782,6 +786,7 @@ function drawRaces() {
       line: { color: "#ffd23f", width: 2, dash: "dash" }, hoverinfo: "skip" });
   }
   const ticks = []; for (let t = Math.ceil(yLo / 300) * 300; t <= yHi; t += (yHi - yLo > 3600 ? 900 : 300)) ticks.push(t);
+  if (typeof tkRaces === "function" && document.querySelector('.takeaway[data-for="chart-races"]')) tkRaces();
   plot("chart-races", traces, {
     yaxis: { title: "time", range: [yHi, yLo], gridcolor: GRID, tickvals: ticks, ticktext: ticks.map(fmtDur) },
   }, true);

@@ -76,7 +76,7 @@ function renderFormCard() {
   const fr = T.formRead(f.tsb), lr = T.loadRead(f.acwr);
   const stale = T.dayNum(today) - T.dayNum(f.date) > 3;
   el.innerHTML = `<div class="card-head"><div><h2>Form &amp; load<span class="info" data-tip="Fitness (CTL) is your 42-day average training load; fatigue (ATL) the 7-day average. Form (TSB) = fitness − fatigue. Load is the acute:chronic ratio, the last 7 days against your 4-week norm.">i</span></h2>
-      <p class="hint">${stale ? `As of ${fmtDate(f.date)}.` : "Today."} <a class="link" href="#progression">Trends →</a></p></div></div>
+      <p class="hint">${stale ? `As of ${fmtDate(f.date)}.` : "Today."} <a class="link" href="#trends">Trends →</a></p></div></div>
     <div class="form-row">
       <div><div class="tile-lbl">Form</div><div class="form-big tone ${fr.tone}">${fr.label}</div><div class="tile-sub">${fr.note}</div></div>
       <div><div class="tile-lbl">Load</div><div class="form-big tone ${lr.tone}">${lr.label}</div><div class="tile-sub">${lr.note}</div></div>

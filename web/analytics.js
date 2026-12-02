@@ -348,7 +348,28 @@
   /** Symmetric route similarity in [0, 1]: min of the two coverages. */
   const routeSimilarity = (A, B, tolM) => Math.min(coverage(A, B, tolM), coverage(B, A, tolM));
 
+  /* ---------- small stats ---------- */
+  /** Median of the finite numbers in `xs` (null when there are none). */
+  function median(xs) {
+    const v = xs.filter((x) => x != null && isFinite(x)).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const m = v.length >> 1;
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  }
+  /** Least-squares line through (xs, ys), skipping non-finite pairs: { slope, intercept, n }. */
+  function linFit(xs, ys) {
+    const p = xs.map((x, i) => [x, ys[i]]).filter(([x, y]) => x != null && y != null && isFinite(x) && isFinite(y));
+    const n = p.length;
+    if (n < 2) return { slope: null, intercept: null, n };
+    const mx = p.reduce((s, q) => s + q[0], 0) / n, my = p.reduce((s, q) => s + q[1], 0) / n;
+    let num = 0, den = 0;
+    for (const [x, y] of p) { num += (x - mx) * (y - my); den += (x - mx) ** 2; }
+    const slope = den ? num / den : 0;
+    return { slope, intercept: my - slope * mx, n };
+  }
+
   const api = {
+    median, linFit,
     BE_DISTANCES, M_PER_MI, dayNum, isoDay, dowOf, hourOf, pad2,
     streaks, effortsByRun, paceCurve, prTimeline, superlatives, biggestPeriods,
     cumulativeByYear, yearSummary, punchCard, histogram, rankOf, hrZoneTime,
