@@ -92,11 +92,16 @@ See the API-policy note in [`ROADMAP.md`](ROADMAP.md) before feeding API data to
 
 ## Map tiles
 
-CARTO's gray basemaps need a free API key since Aug 2026 (without one, tiles are
-stamped "API KEY REQUIRED"). Without a key the maps use OpenStreetMap tiles, restyled to
-match the theme. For the CARTO look, get a key at <https://carto.com/basemaps/apikey>
-and set `CARTO_KEY` in `web/app.js`, or per browser run
-`localStorage.setItem("cartoKey", "<key>")` in the dev console.
+No API key needed. Maps use free [OpenFreeMap](https://openfreemap.org) vector tiles
+(Positron in light mode, Dark in dark mode), drawn by MapLibre GL inside Leaflet. If WebGL
+is unavailable or the style can't load, they fall back to Esri's keyless gray canvas tiles,
+then to plain OpenStreetMap. The map page also has a **Map style** picker: Clean (the
+default), Streets (OpenStreetMap) and Satellite (Esri imagery). The choice applies to every
+map and is remembered per browser. All of this lives in `web/basemap.js`.
+
+CARTO's gray basemaps need a free API key since Aug 2026 (keyless tiles are stamped
+"API KEY REQUIRED"). If you have one, set `CARTO_KEY` in `web/basemap.js` or run
+`localStorage.setItem("cartoKey", "<key>")` in the dev console, and "Clean" will use CARTO.
 
 ## Tests
 

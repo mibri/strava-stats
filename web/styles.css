@@ -22,7 +22,6 @@
   --hover-fg: #e7ecf3;
   --hover-border: #3a424f;
   --map-bg: #0b0d11;
-  --map-tiles: dark_all;
   --header-bg: rgba(15,17,21,.85);
   --mark-bg: linear-gradient(160deg, #20262f, #14171d);
   --scrollbar: #2f3744;
@@ -47,7 +46,6 @@
   --hover-fg: #1b2430;
   --hover-border: #cfd6df;
   --map-bg: #e9edf1;
-  --map-tiles: light_all;
   --header-bg: rgba(247,249,251,.85);
   --mark-bg: linear-gradient(160deg, #ffffff, #eef1f5);
   --scrollbar: #c2cad4;
@@ -650,12 +648,20 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: va
   .cmp-heads, .run-nav { margin-right: 44px; }
 }
 
-/* Keyless OpenStreetMap fallback basemap (see addBasemap in app.js): OSM's default
-   style is busy and bright, so quiet it down to sit behind the routes like the old
-   gray basemap did — desaturated in light mode, inverted to a dark map in dark mode. */
-.osm-tiles .leaflet-tile-pane { filter: saturate(.25) contrast(.92) brightness(1.03); }
+/* Basemaps (see web/basemap.js). Vector tiles are already themed; the raster fallbacks
+   get a CSS treatment so they sit quietly behind the routes. Streets (OpenStreetMap) is
+   desaturated in light mode and inverted to a dark map in dark mode. */
+.osm-tiles .leaflet-tile-pane { filter: saturate(.35) contrast(.94) brightness(1.02); }
 :root:not([data-theme="light"]) .osm-tiles .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.78) contrast(.95); }
+  filter: invert(1) hue-rotate(180deg) saturate(.25) brightness(.8) contrast(.95); }
+.sat-tiles .leaflet-tile-pane { filter: saturate(.8) brightness(.9); }
 .leaflet-container .leaflet-control-attribution {
   background: color-mix(in srgb, var(--bg-elev) 80%, transparent); color: var(--muted); font-size: 10px; }
 .leaflet-container .leaflet-control-attribution a { color: var(--muted); }
+/* Basemap style picker (map sidebar) */
+.style-seg { display: flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.style-seg button { flex: 1; background: var(--bg-elev2); border: 0; color: var(--muted); padding: 8px 6px;
+  cursor: pointer; font-size: 12.5px; font-weight: 600; transition: color .12s, background .12s; }
+.style-seg button + button { border-left: 1px solid var(--border); }
+.style-seg button:hover { color: var(--text); }
+.style-seg button.active { background: var(--text); color: var(--bg); }

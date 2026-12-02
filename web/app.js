@@ -21,25 +21,7 @@ const GRID = css("--grid", "#2a313c");
 const HOVER_BG = css("--hover-bg", "#1f242d");
 const HOVER_FG = css("--hover-fg", "#e7ecf3");
 const HOVER_BORDER = css("--hover-border", "#3a424f");
-const MAP_TILES = css("--map-tiles", "dark_all");
-// Basemap. CARTO's raster tiles (the dark/light gray style) need a free API key since
-// Aug 2026 — without one every tile is stamped "API KEY REQUIRED". Get a key at
-// https://carto.com/basemaps/apikey and put it in CARTO_KEY (or, per browser,
-// localStorage.setItem("cartoKey", "…")). With no key we fall back to keyless
-// OpenStreetMap tiles, desaturated (and inverted in dark mode) by CSS to fit the theme.
-const CARTO_KEY = "";
-function addBasemap(map) {
-  let key = CARTO_KEY;
-  try { key = localStorage.getItem("cartoKey") || key; } catch (e) { /* storage blocked */ }
-  map.getContainer().classList.toggle("osm-tiles", !key);
-  if (map.attributionControl) map.attributionControl.setPrefix(false);
-  if (key) {
-    return L.tileLayer(`https://{s}.basemaps.cartocdn.com/${MAP_TILES}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(key)}`,
-      { maxZoom: 19, attribution: "© OpenStreetMap contributors © CARTO" }).addTo(map);
-  }
-  return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
-}
+// Basemaps (keyless vector tiles + raster fallbacks) live in basemap.js → addBasemap(map).
 const PLOT_FONT = { color: css("--muted", "#8b94a3"), family: "-apple-system, Segoe UI, Roboto, sans-serif" };
 
 const state = { runs: [], summary: null, routes: null, points: [],
@@ -165,6 +147,8 @@ async function boot() {
   window.addEventListener("hashchange", route);
   route();
   document.body.dataset.ready = "1";      // lets tests (and you) know boot finished
+  // Warm the vector-map library in the background so maps open with tiles ready.
+  (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => window.Basemap && Basemap.preload());
 }
 
 // Charts start hidden (`chart-pending`, applied before the first paint so there's no
@@ -1230,6 +1214,7 @@ function buildHeatmap() {
   const map = L.map("heatmap");
   state.heatmap = map;   // kept so tab-return can invalidateSize without a blank flash
   addBasemap(map);
+  setupBasemapPicker();
   // The results column narrows/widens the map; keep Leaflet's view in sync with its box.
   if (window.ResizeObserver) {
     new ResizeObserver(() => requestAnimationFrame(() => map.invalidateSize({ animate: false })))
@@ -1494,6 +1479,19 @@ function buildHeatmap() {
     map.fitBounds((buttons[1] || buttons[0]).bounds, { padding: [30, 30], animate: false });
     requestAnimationFrame(() => animateRoutesDraw(map, all));
   }, 90);
+}
+
+// Clean / Streets / Satellite. The choice applies to every map (route map, run detail,
+// compare) and is remembered per browser.
+function setupBasemapPicker() {
+  const el = $("#basemap-style");
+  if (!el || !window.Basemap) return;
+  const draw = () => {
+    el.innerHTML = Basemap.STYLES.map(([k, l]) =>
+      `<button type="button" class="${k === Basemap.style ? "active" : ""}" data-k="${k}" aria-pressed="${k === Basemap.style}">${l}</button>`).join("");
+    el.querySelectorAll("button").forEach((b) => (b.onclick = () => { Basemap.set(b.dataset.k); draw(); }));
+  };
+  draw();
 }
 
 // First-load flourish: draw each route from start→end by easing its SVG path's
