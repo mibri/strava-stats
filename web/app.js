@@ -366,7 +366,7 @@ function setupShortcuts() {
       return;
     }
     if (typing) return;
-    const modalOpen = !$("#modal").classList.contains("hidden");
+    const modalOpen = !$("#modal").classList.contains("hidden") && !$("#modal").classList.contains("closing");
     if (e.key === "?") { e.preventDefault(); return help.classList.contains("hidden") ? openHelp() : closeHelp(); }
     if (modalOpen && state.openRunId && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault(); return stepRun(e.key === "ArrowLeft" ? -1 : 1);
@@ -949,11 +949,29 @@ let detailMap = null;
 const ZONE_COLORS = ["#45c08a", "#4f93ff", "#9b6bff", "#fc5200", "#e24b4a"];
 
 // Modal plumbing shared by the run view, the compare picker and the compare view.
-function showModal() { $("#modal").classList.remove("hidden"); }
+// The modal is a sheet that slides in from the right and slides back out on close.
+let sheetCloseT = null;
+function showModal() {
+  const m = $("#modal");
+  clearTimeout(sheetCloseT);
+  m.classList.remove("hidden", "closing");
+  document.body.classList.add("sheet-open");
+}
 function hideModal() {
-  $("#modal").classList.add("hidden");
-  $("#modal-box").classList.remove("wide");
+  const m = $("#modal");
   state.openRunId = null;
+  if (m.classList.contains("hidden")) return;
+  const done = () => {
+    m.classList.add("hidden"); m.classList.remove("closing");
+    $("#modal-box").classList.remove("wide");
+    $("#sheet-actions").innerHTML = "";
+    document.body.classList.remove("sheet-open");
+    if (detailMap) { detailMap.remove(); detailMap = null; }
+  };
+  if (reduceMotion()) return done();
+  m.classList.add("closing");
+  clearTimeout(sheetCloseT);
+  sheetCloseT = setTimeout(done, 250);
 }
 function closeModal() {
   if (modalPushed) { modalPushed = false; history.back(); }       // we pushed the entry: pop it
@@ -1126,25 +1144,37 @@ async function renderRun(id) {
   const idx = sorted.findIndex((x) => x.id === id);
 
   $("#modal-box").classList.remove("wide");
+  $("#sheet-actions").innerHTML = `
+    <button class="nav-btn icon-btn" id="run-prev" ${idx > 0 ? "" : "disabled"} title="Older run (←)" aria-label="Older run">‹</button>
+    <button class="nav-btn icon-btn" id="run-next" ${idx < sorted.length - 1 ? "" : "disabled"} title="Newer run (→)" aria-label="Newer run">›</button>
+    <span class="sheet-title">${idx + 1} of ${sorted.length}</span>
+    <span class="grow"></span>
+    <button class="nav-btn accent" id="run-compare" title="Compare with another run (c)">⇄ Compare</button>`;
+  const when = (() => {
+    const [d, t] = r.date.split(" ");
+    const dow = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][Analytics.dowOf(d)];
+    return `${dow}, ${fmtDate(d)}${t ? ` · ${t}` : ""}`;
+  })();
+  const sec = [
+    [fmtPace(r.gap_pace_s), "/mi GAP"], [r.cadence ? Math.round(r.cadence) : null, "spm"],
+    [num(r.elev_gain_ft), "ft climb"], [r.max_hr ? Math.round(r.max_hr) : null, "max HR"],
+    [r.rel_effort ? Math.round(r.rel_effort) : null, "effort"], [r.temp_f != null ? `${Math.round(r.temp_f)}°F` : null, ""],
+    [r.elapsed_s && r.moving_s && r.elapsed_s - r.moving_s > 60 ? fmtDur(r.elapsed_s) : null, "elapsed"],
+  ].filter(([v]) => v != null && v !== "—");
   $("#modal-body").innerHTML = `
-    <div class="run-nav">
-      <button class="nav-btn" id="run-prev" ${idx > 0 ? "" : "disabled"} title="Previous run (←)">‹ Older</button>
-      <button class="nav-btn" id="run-next" ${idx < sorted.length - 1 ? "" : "disabled"} title="Next run (→)">Newer ›</button>
-      <button class="nav-btn accent" id="run-compare" title="Compare with another run (c)">⇄ Compare with…</button>
-    </div>
-    <h2>${escapeHtml(r.name)}</h2>
-    <p class="sub">${r.date} · <span class="pill ${r.type}">${r.type}</span>${r.description ? " · " + escapeHtml(r.description) : ""}</p>
+    <div class="run-head"><div>
+      <h2>${escapeHtml(r.name)}</h2>
+      <div class="run-meta"><span class="pill ${r.type}">${r.type}</span><span>${when}</span></div>
+      ${r.description ? `<p class="run-desc">${escapeHtml(r.description)}</p>` : ""}
+    </div></div>
     ${ctx.length ? `<div class="ctx-badges">${ctx.map(([e, t]) => `<span class="badge">${e} ${t}</span>`).join("")}</div>` : ""}
-    <div class="detail-stats">
-      ${stat(r.distance_mi.toFixed(2), "mi")}
-      ${stat(fmtDur(r.moving_s), "moving")}
-      ${stat(fmtPace(r.pace_s), "/mi pace")}
-      ${stat(fmtPace(r.gap_pace_s), "/mi GAP")}
-      ${stat(r.avg_hr ? Math.round(r.avg_hr) : "—", "avg HR")}
-      ${stat(r.cadence ? Math.round(r.cadence) : "—", "cadence")}
-      ${stat(num(r.elev_gain_ft), "ft climb")}
-      ${stat(r.rel_effort ? Math.round(r.rel_effort) : "—", "effort")}
+    <div class="run-primary">
+      ${stat(`${r.distance_mi.toFixed(2)}<span class="unit">mi</span>`, "distance")}
+      ${stat(fmtDur(r.moving_s), "moving time")}
+      ${stat(`${fmtPace(r.pace_s)}<span class="unit">/mi</span>`, "pace")}
+      ${stat(r.avg_hr ? `${Math.round(r.avg_hr)}<span class="unit">bpm</span>` : "—", "avg heart rate")}
     </div>
+    <div class="run-secondary">${sec.map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join("")}</div>
     ${beHtml ? `<div class="be-grid">${beHtml}</div>` : ""}
     ${formClimbHtml}
     ${zoneBarHtml(st)}
@@ -1154,7 +1184,7 @@ async function renderRun(id) {
     <div id="detail-streams"></div>
     <div id="detail-splits"></div>`;
   showModal();
-  $("#modal-box").scrollTop = 0;
+  $("#modal-body").scrollTop = 0;
   $("#run-prev").onclick = () => stepRun(-1);
   $("#run-next").onclick = () => stepRun(1);
   $("#run-compare").onclick = () => go(`#pick/${id}`, true);

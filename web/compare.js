@@ -39,6 +39,8 @@ function renderComparePicker(anchorId) {
 
   state.openRunId = null;
   $("#modal-box").classList.remove("wide");
+  $("#sheet-actions").innerHTML = `<button class="nav-btn" id="cmp-back-top">‹ ${escapeHtml(a.name)}</button>`;
+  $("#cmp-back-top").onclick = () => openRun(anchorId);
   $("#modal-body").innerHTML = `
     <h2>Compare with…</h2>
     <p class="sub"><span class="cmp-dot" style="background:${CMP_A}"></span>${escapeHtml(a.name)} · ${shortDate(a)} · ${a.distance_mi.toFixed(2)} mi · ${fmtPace(a.pace_s)}/mi</p>
@@ -91,6 +93,11 @@ async function renderCompare(idA, idB) {
   const ef = (r) => (r.ef != null ? r.ef * 1000 : null);
 
   $("#modal-box").classList.add("wide");
+  $("#sheet-actions").innerHTML = `<button class="nav-btn" id="cmp-open-a"><span class="cmp-dot" style="background:${CMP_A};margin-right:2px"></span>A</button>
+    <button class="nav-btn" id="cmp-open-b"><span class="cmp-dot" style="background:${CMP_B};margin-right:2px"></span>B</button>
+    <span class="sheet-title">Open either run</span>`;
+  $("#cmp-open-a").onclick = () => openRun(ra.id);
+  $("#cmp-open-b").onclick = () => openRun(rb.id);
   $("#modal-body").innerHTML = `
     <h2>Run vs. run</h2>
     <div class="cmp-heads">
@@ -126,7 +133,7 @@ async function renderCompare(idA, idB) {
     <div id="cmp-splits"></div>`;
   state.openRunId = null;
   showModal();
-  $("#modal-box").scrollTop = 0;
+  $("#modal-body").scrollTop = 0;
   $("#modal-body").querySelectorAll(".cmp-head").forEach((h) => (h.onclick = () => openRun(h.dataset.id)));
   if ($("#cmp-swap")) $("#cmp-swap").onclick = () => renderComparePicker(ra.id);
 
