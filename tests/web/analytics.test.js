@@ -157,3 +157,13 @@ test("rankOf", () => {
   assert.equal(A.rankOf(10, [5, 10, 12, 20]), 3);
   assert.equal(A.rankOf(5, [5, 10, 12, 20], false), 1);
 });
+
+test("median and linFit", () => {
+  assert.equal(A.median([3, 1, 2]), 2);
+  assert.equal(A.median([4, 1, 3, 2]), 2.5);
+  assert.equal(A.median([null, NaN]), null);
+  const f = A.linFit([0, 1, 2, 3], [1, 3, 5, 7]);
+  assert.equal(f.slope, 2);
+  assert.equal(f.intercept, 1);
+  assert.equal(A.linFit([1], [1]).slope, null);
+});

@@ -19,14 +19,33 @@ Personal running analytics + LLM coach over a Strava export. Single user, runs l
     back to `www.strava.com/api/v3` (works until 2027-06-01); `STRAVA_API_BASE` pins one.
 - `web/` — static dashboard (vanilla JS + Plotly + Leaflet). `python web/serve.py`
   serves repo root so the page can fetch `../data/clean/*`. No build step.
-  - Classic scripts sharing one global scope, loaded in order: `analytics.js` (pure
-    math, `window.Analytics` / `module.exports`, unit-tested with `node --test`) →
-    `insights.js` (Records + Years tabs) → `compare.js` (run-vs-run) → `app.js` (boot,
-    routing, everything else). The first three only reference app.js helpers at call time.
-  - Hash routing: `#<tab>`, `#run/<id>`, `#compare/<a>/<b>`, `#pick/<id>`. Call
-    `openRun(id)` / `openCompare(a, b)` to navigate; `route()` does the rendering.
+  - Classic scripts sharing one global scope, loaded in order: `basemap.js` (all map
+    tiles: keyless OpenFreeMap vector via MapLibre + raster fallbacks; `addBasemap(map)`)
+    → `build/store.js` → `analytics.js` (pure math, `window.Analytics` /
+    `module.exports`, unit-tested with `node --test`) → `insights.js` (Records tab) →
+    `compare.js` (run-vs-run) → `training.js` (pure block math: plan, VDOT paces,
+    projection; tested) → `block.js` (block data, paces/plan/sessions sections, block
+    dialog, coach plan overlay) → `glyphs.js` (route glyphs) → `today.js` (Today tab) →
+    `takeaways.js` (chart takeaways, section navs) → `palette.js` (⌘K) → `app.js` (boot,
+    routing, theme, chart look, Fitness charts, runs, run sheet, map). Earlier files only
+    reference later helpers at call time.
+  - Tabs: today · fitness · records · runs (runs has list / calendar / map views). Hash
+    routing: `#<tab>`, `#runs/calendar`, `#runs/map`, `#run/<id>`, `#compare/<a>/<b>`,
+    `#pick/<id>`; old tab names are aliased. Call `openRun(id)` / `openCompare(a, b)` to
+    navigate; `route()` renders.
+  - **Design language: `docs/DESIGN.md`.** Ink on paper, orange only for "you", the effort
+    ramp (`--e1..5`) for intensity, fixed run-type colors (`--t-*`), Archivo, no emoji.
+    Charts go through `baseLayout` and the helpers next to it (`dot`, `trendLine`,
+    `capGap`, `segBar`, `INK/INK2/INK3/ACC/PAPER`): one y-axis, no donuts, emphasis over
+    rainbows. New charts follow the same rules.
+  - Theme switches live (`setTheme`): chart colors are `let`s re-read by `readTheme()`;
+    the visible tab re-renders and others are marked stale. Read theme colors at render
+    time, never cache them in a `const`.
+  - The training block is per-browser (`localStorage.block`); `coach/plan.json`
+    (gitignored, schema in `coach/plan.example.json`) overlays race + weekly targets.
   - Feature tour + changelog: `docs/FEATURES.md`.
 - `coach/` — `goal.md` (hand-edited), `coach_context.md` (generated),
+  `plan.json` (written by `/coach`, read by the dashboard; gitignored),
   `conversations/` (coach memory). The `/coach` command is in `.claude/commands/`.
 
 ## Conventions
