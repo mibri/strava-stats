@@ -172,6 +172,13 @@ in every distance.
 
 ## Changelog
 
+### 2026-12-21: Strava API base URL
+
+- **Live sync:** `pipeline/strava_api.py` tries Strava's new API base
+  (`api-v3.strava.com`, live 2027-01-04) first. Until that answers, it falls back to
+  `www.strava.com/api/v3`, which keeps working until 2027-06-01. Set `STRAVA_API_BASE`
+  to pin one base. OAuth is unchanged.
+
 ### 2026-09-29: Records, Years, Compare
 
 - New **Records** tab: trophy case, streaks, pace curve, PR moments, superlatives,
