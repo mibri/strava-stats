@@ -15,6 +15,8 @@ Personal running analytics + LLM coach over a Strava export. Single user, runs l
     `--auth` flow stores tokens in gitignored `data/strava_config.json`; then
     `python -m pipeline.strava_api --build` pulls new runs and rebuilds. Stdlib-only.
     API rows lack weather + GAP columns (export-only fields) — the pipeline tolerates both.
+    API base: tries Strava's new `api-v3.strava.com` (live 2027-01-04) first and falls
+    back to `www.strava.com/api/v3` (works until 2027-06-01); `STRAVA_API_BASE` pins one.
 - `web/` — static dashboard (vanilla JS + Plotly + Leaflet). `python web/serve.py`
   serves repo root so the page can fetch `../data/clean/*`. No build step.
   - Classic scripts sharing one global scope, loaded in order: `basemap.js` (all map

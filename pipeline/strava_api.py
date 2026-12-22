@@ -20,6 +20,11 @@ Then whenever you want fresh data:
        .venv/bin/python -m pipeline.strava_api            # sync new activities
        .venv/bin/python -m pipeline.strava_api --build    # sync, then rebuild data/clean
 
+API host: Strava is moving the REST API from https://www.strava.com/api/v3 to
+https://api-v3.strava.com (live 2027-01-04; the old base works until 2027-06-01).
+The sync tries the new base first and falls back to the old one until it answers.
+Set STRAVA_API_BASE to pin a single base. OAuth stays on www.strava.com.
+
 Notes on fidelity vs the export: the API has no weather data and no grade-adjusted
 pace, so those columns stay blank for synced rows (the dashboard tolerates both).
 Everything else — HR, cadence/steps, elevation, calories, relative effort,
@@ -46,7 +51,15 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 CONFIG_PATH = DATA / "strava_config.json"
 
-API = "https://www.strava.com/api/v3"
+# REST API bases, tried in order until one answers (see _api_fetcher). Strava's
+# changelog gives the new base as api-v3.strava.com from 2027-01-04. One of its
+# announcements spells it www.api-v3.strava.com, so both are tried. The old base
+# keeps working until the 2027-06-01 cutover.
+API_BASES = (
+    "https://api-v3.strava.com",
+    "https://www.api-v3.strava.com",
+    "https://www.strava.com/api/v3",
+)
 AUTH_URL = "https://www.strava.com/oauth/authorize"
 TOKEN_URL = "https://www.strava.com/oauth/token"
 CALLBACK_PORT = 8723
@@ -69,6 +82,14 @@ def _ssl_context() -> ssl.SSLContext:
 _SSL_CTX = _ssl_context()
 
 
+class StravaAPIError(RuntimeError):
+    """An HTTP error response from Strava; `code` is the status."""
+
+    def __init__(self, code: int, message: str):
+        super().__init__(message)
+        self.code = code
+
+
 def _http(url: str, params: dict | None = None, data: dict | None = None,
           token: str | None = None):
     """GET (or form-POST when `data` is given) returning parsed JSON."""
@@ -83,7 +104,8 @@ def _http(url: str, params: dict | None = None, data: dict | None = None,
             return json.load(resp)
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:500]
-        raise RuntimeError(f"Strava API {e.code} on {url.split('?')[0]}: {detail}") from e
+        raise StravaAPIError(
+            e.code, f"Strava API {e.code} on {url.split('?')[0]}: {detail}") from e
 
 
 def _load_config() -> dict:
@@ -310,9 +332,36 @@ def _write_gpx(path: Path, name: str, start: datetime, streams: dict) -> bool:
 
 # --------------------------------------------------------------------- sync
 
-def _api_fetcher(token: str):
+def _api_bases() -> list[str]:
+    pinned = os.environ.get("STRAVA_API_BASE", "").strip().rstrip("/")
+    return [pinned] if pinned else list(API_BASES)
+
+
+def _api_fetcher(token: str, bases: list[str] | None = None):
+    """GET from the first API base that answers.
+
+    Until a request succeeds, a base that can't be reached (no DNS yet, connection
+    refused) or that 404s is dropped and the next one is tried. After the first
+    success that base is kept for the rest of the run, so later errors (a real 404
+    on a manual activity's streams, say) are raised normally.
+    """
+    bases = list(bases or _api_bases())
+    settled = False
+
     def fetch(path: str, params: dict | None = None):
-        return _http(f"{API}{path}", params=params, token=token)
+        nonlocal settled
+        while True:
+            try:
+                result = _http(f"{bases[0]}{path}", params=params, token=token)
+            except (OSError, StravaAPIError) as e:
+                unreachable = not isinstance(e, StravaAPIError) or e.code == 404
+                if settled or not unreachable or len(bases) == 1:
+                    raise
+                print(f"  {bases[0]} didn't answer ({e}); trying {bases[1]}")
+                bases.pop(0)
+                continue
+            settled = True
+            return result
     return fetch
 
 
